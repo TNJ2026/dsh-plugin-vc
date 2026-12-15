@@ -1,0 +1,24 @@
+node_modules/
+*.log
+.voice-test.mp3
+.env
+
+__pycache__/
+*.pyc
+*.tgz
+
+# local vision-verification scratch
+.dsh-vision-router/
+tools/ui-preview.html
+
+# local scratch (real-machine test wavs)
+.tmp-ui/
+
+# live GUI probes capture the local workspace (session titles, chat content).
+# They are debugging artifacts, never commit them.
+tests/live-*.png
+*.credentials.*
+credentials.yaml
+
+# local agent workbuddy scratch (evidence shots, memory notes, patch drafts)
+.workbuddy/

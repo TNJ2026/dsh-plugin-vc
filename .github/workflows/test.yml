@@ -1,0 +1,30 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The Edge TTS worker uses the native WebSocket (Node >= 22, see README).
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install deps
+        run: npm install --no-audit --no-fund
+
+      - name: Smoke + i18n + client-load
+        run: npm test && npm run test:i18n && npm run test:client && npm run test:slots && npm run test:audio
+
+      - name: Published-package contents + privacy guard
+        run: npm run test:pack && npm run test:privacy
