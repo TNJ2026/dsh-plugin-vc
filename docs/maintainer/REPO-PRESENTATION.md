@@ -35,7 +35,7 @@ README 横幅用的是绝对 raw URL，所以放 `assets/` 不会被白名单拦
 ```sh
 gh api -X PATCH repos/1624318455/dsh-plugin-tts \
   -f description="Read DeepSeek Harness replies aloud — zero-config Edge TTS, local voice cloning when you want it. Gapless long reads." \
-  -f homepage="https://www.npmjs.com/package/@memef1f1y/dsh-plugin-vc" \
+  -f homepage="https://www.npmjs.com/package/@tnj2026/dsh-plugin-vc" \
   -F has_discussions=true
 
 # 话题必须用专用接口，PATCH 里的 topics[] 不生效

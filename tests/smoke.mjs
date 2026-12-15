@@ -1,4 +1,4 @@
-// Smoke test for the Host half of @memef1f1y/dsh-plugin-vc.
+// Smoke test for the Host half of @tnj2026/dsh-plugin-vc.
 // Uses a fake ctx (webServer captures the routes) and exercises the real
 // Edge TTS synthesis over the network and the shared chunk queue with mock local services.
 //   node tests/smoke.mjs

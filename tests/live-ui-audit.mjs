@@ -183,7 +183,7 @@ const boxes = await page.evaluate(() => {
     inputs: [...document.querySelectorAll('.dsh-tts-form-input')].slice(0, 5).map(el => ({ h: Math.round(el.getBoundingClientRect().height), radius: cs(el).borderTopLeftRadius, border: cs(el).borderTopWidth })),
     buttons: [...document.querySelectorAll('.dsh-tts-browse')].slice(0, 8).map(el => ({
       h: Math.round(el.getBoundingClientRect().height), inPath: !!el.closest('.dsh-tts-path'),
-      preview: !!el.closest('.dsh-tts-preview-bar'),
+      fieldButton: !!el.closest('.dsh-tts-preview-bar') || el.classList.contains('dsh-tts-settings-action'),
     })),
     switches: [...document.querySelectorAll('.dsh-tts-switch')].slice(0, 4).map(box),
     sliderLabels: [...document.querySelectorAll('.dsh-tts-form-row:has(.dsh-tts-slider) > .dsh-tts-form-label')].slice(0, 3).map(el => ({ text: (el.textContent || '').trim(), font: cs(el).fontSize + '/' + cs(el).fontWeight })),
@@ -264,24 +264,8 @@ check('provider menu lists the five online providers',
   providerItems.every(x => !/[（）()]/.test(x)) &&
   providerItems.every(x => !/OpenAI/i.test(x)),
   providerItems.join(' | ') || 'menu items not found');
-const providerHints = await page.evaluate(() => {
-  const wrap = document.querySelector('#dsh-tts-sec-provider .dsh-tts-dd-provider');
-  const menu = wrap && wrap.querySelector('.dsh-tts-dd-menu');
-  return menu ? [...menu.querySelectorAll('.dsh-tts-dd-item')].map(e => {
-    const hint = e.querySelector('.dsh-tts-dd-item-hint');
-    return {
-      right: hint ? Math.round(hint.getBoundingClientRect().right * 10) / 10 : null,
-      // The selected row carries a 16px checkmark after the hint, so its hint
-      // legitimately sits one icon to the left. Compare the plain rows only.
-      checked: !!e.querySelector('.dsh-tts-dd-check'),
-    };
-  }) : [];
-});
-const plainHints = providerHints.filter(x => !x.checked && x.right !== null);
-check('provider hint column stays right-aligned with short labels',
-  providerHints.length === EXPECTED_PROVIDERS.length && plainHints.length === EXPECTED_PROVIDERS.length - 1 &&
-  new Set(plainHints.map(x => x.right)).size === 1,
-  JSON.stringify(providerHints));
+check('provider menu omits repetitive online hints',
+  await page.locator('#dsh-tts-sec-provider .dsh-tts-dd-item-hint').count() === 0);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(150);
 
@@ -302,27 +286,22 @@ check('settings rows use the shell rhythm', plainRows.length > 0 && plainRows.ev
   /border:\s*0\.5px/.test(authored('.dsh-tts-form-input')),
   `rows=${plainRows.length} stacks=${stacks.length} | authored hairline DPR=${boxes.dpr}`);
 
-check('standalone buttons are 28px and preview follows the 32px input', boxes.buttons.filter(b => !b.inPath).every(b => b.h === (b.preview ? 32 : 28)),
+check('standalone buttons are 28px and form actions are 32px', boxes.buttons.filter(b => !b.inPath).every(b => b.h === (b.fieldButton ? 32 : 28)),
   `${boxes.buttons.filter(b => !b.inPath).length} standalone`);
 
-// ---- sticky settings header ----
-const headerState = await page.evaluate(() => {
-  const header = document.querySelector('.dsh-tts-sticky');
-  const provider = document.getElementById('dsh-tts-sec-provider');
+// ---- standalone preview card ----
+const previewState = await page.evaluate(() => {
+  const preview = document.querySelector('.dsh-tts-preview-bar-input');
+  const card = preview?.closest('.dsh-tts-settings-card');
   return {
-    navigationPresent: !!document.querySelector('.dsh-tts-nav'),
-    sticky: header ? getComputedStyle(header).position : null,
-    search: !!header?.querySelector('.dsh-tts-search'),
-    preview: !!header?.querySelector('.dsh-tts-preview-bar-input'),
-    previewTitle: !!header?.querySelector('h3.dsh-tts-preview-title + .dsh-tts-preview-bar'),
-    inOutputCard: !!header?.parentElement?.matches('.dsh-tts-settings-card') &&
-      header.parentElement.firstElementChild === header &&
-      header.parentElement.contains(provider),
+    title: document.querySelector('.dsh-tts-settings-title')?.textContent,
+    preview: !!card,
+    separate: !!card && !card.querySelector('#dsh-tts-sec-provider'),
+    sticky: getComputedStyle(card?.firstElementChild || document.body).position === 'sticky',
   };
 });
-check('voice output card starts with the sticky preview and its title',
-  headerState.inOutputCard && headerState.sticky === 'sticky' && headerState.previewTitle &&
-  headerState.preview && !headerState.search && !headerState.navigationPresent);
+check('settings have one localized title and a standalone, non-sticky preview card',
+  previewState.title === '语音对话' && previewState.preview && previewState.separate && !previewState.sticky);
 
 check('switches are 36x20 border-box round capsules', boxes.switches.length > 0 && boxes.switches.every(s =>
   s.w === 36 && s.h === 20 && s.boxSizing === 'border-box' && s.corner === boxes.probeRound) &&
@@ -348,7 +327,7 @@ const fieldBoxes = await page.evaluate(() => {
       .map(el => ({ h: h(el), radius: cs(el).borderTopLeftRadius, border: cs(el).borderTopWidth })),
     buttons: [...document.querySelectorAll('.dsh-tts-browse')].map(el => ({
       h: h(el), inPath: !!el.closest('.dsh-tts-path'), radius: cs(el).borderTopLeftRadius,
-      preview: !!el.closest('.dsh-tts-preview-bar'),
+      fieldButton: !!el.closest('.dsh-tts-preview-bar') || el.classList.contains('dsh-tts-settings-action'),
     })),
     // A note's left edge must line up with the control above it. It used to be
     // indented by the 110px label width only, ignoring the row's 10px gap.

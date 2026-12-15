@@ -20,7 +20,7 @@ const clientSrc = readFileSync(
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'client.js'),
   'utf8',
 );
-const PKG = '@memef1f1y/dsh-plugin-vc';
+const PKG = '@tnj2026/dsh-plugin-vc';
 
 // ---- minimal React shim: enough for the panel's createElement + hooks ----
 function makeReact() {
@@ -49,6 +49,7 @@ function boot(slots) {
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   };
   const doc = {
+    documentElement: { lang: 'zh-CN' },
     createElement: tag => {
       const el = {
         tagName: String(tag).toUpperCase(), dataset: {}, style: {},
@@ -140,8 +141,12 @@ function componentFor(slots, slot) {
   check('A standard shell: apply() completes', !error, error && String(error.message));
   const tabComp = componentFor(slots, 'settings.plugins.tab');
   check('A standard shell: settings tab still registered', typeof tabComp === 'function');
-  check('A standard shell: settings tab is labeled 语音助手',
-    slots._specs.get('settings.plugins.tab:tts')?.label() === '语音助手');
+  check('A standard shell: settings tab is labeled 语音对话',
+    slots._specs.get('settings.plugins.tab:tts')?.label() === '语音对话');
+  document.documentElement.lang = 'en';
+  check('A standard shell: English settings tab is labeled Voice Conversation',
+    slots._specs.get('settings.plugins.tab:tts')?.label() === 'Voice Conversation');
+  document.documentElement.lang = 'zh-CN';
   const bundleFactory = slots._factories.get('plugins.bundle.config');
   check('A standard shell: bundle factory registered without throwing', typeof bundleFactory === 'function');
   if (typeof bundleFactory === 'function') {
@@ -241,7 +246,7 @@ function componentFor(slots, slot) {
     check('F new shell: section order 25 (after Agent presets, before market)',
       !!spec && spec.order === 25, spec && 'order=' + spec.order);
     check('F new shell: section label is localized', !!spec && typeof spec.label === 'function'
-      && spec.label() === '语音助手', spec && 'label=' + (typeof spec.label === 'function' ? spec.label() : spec.label));
+      && spec.label() === '语音对话', spec && 'label=' + (typeof spec.label === 'function' ? spec.label() : spec.label));
     let rendered = 'threw';
     try { rendered = comp({ close() {} }); } catch (e) { rendered = 'threw:' + e.message; }
     check('F new shell: section renders the voice panel',

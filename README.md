@@ -1,8 +1,8 @@
-# Voice Assistant for DeepSeek Harness
+# Voice Conversation for DeepSeek Harness
 
 [简体中文](README.zh.md)
 
-Voice Assistant adds message read-aloud, selected-text playback, and real-time voice conversation to DeepSeek Harness (DSH). Try speech output with Edge TTS, or choose another provider in **Settings → Voice Assistant**.
+Voice Conversation adds message read-aloud, selected-text playback, and real-time voice conversation to DeepSeek Harness (DSH). Try speech output with Edge TTS, or choose another provider in **Settings → Voice Conversation**.
 
 ## Install
 
@@ -12,9 +12,9 @@ You need DeepSeek Harness and Node.js 22 or later. Install this source checkout 
 dsh plugin --profile web add "file:/path/to/dsh-plugin-vc"
 ```
 
-Replace the example path with the absolute path to this directory, then restart DSH. Open **Settings → Voice Assistant**. On older builds, look under **Settings → Plugins**. When switching installation sources, remove the existing copy from the same profile before adding the replacement. Both copies register the same plugin ID.
+Replace the example path with the absolute path to this directory, then restart DSH. Open **Settings → Voice Conversation**. On older builds, look under **Settings → Plugins**. When switching installation sources, remove the existing copy from the same profile before adding the replacement. Both copies register the same plugin ID.
 
-The package identifier is `@memef1f1y/dsh-plugin-vc`.
+The package identifier is `@tnj2026/dsh-plugin-vc`.
 
 ## Read messages aloud
 

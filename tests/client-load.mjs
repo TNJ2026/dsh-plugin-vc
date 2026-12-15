@@ -1,6 +1,6 @@
 // Loads lib/client.js in a mocked browser env, runs apply(), then renders each
 // injected component with a minimal React shim to confirm the i18n refactor
-// (t() everywhere + language switcher) does not crash at load/render time.
+// (t() everywhere + DSH language sync) does not crash at load/render time.
 //   node tests/client-load.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -55,17 +55,24 @@ const injectedStyles = [];
 const ctx = {
   get(name) { if (name === 'slots') return slots; return undefined; },
   effect(fn, label) {
-    if (typeof label === 'string' && label.endsWith(': styles')) fn();
+    if (typeof label === 'string' && /: (styles|locale)$/.test(label)) fn();
   },
 };
 try { Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true }); }
 catch (e) { /* already settable */ }
+let onDshLanguageChange;
 globalThis.window = {
+  MutationObserver: class {
+    constructor(callback) { onDshLanguageChange = callback; }
+    observe() {}
+    disconnect() {}
+  },
   addEventListener() {}, removeEventListener() {},
   AudioContext: function(){}, webkitAudioContext: function(){},
   confirm: () => true,
 };
 globalThis.document = {
+  documentElement: { lang: 'zh-CN' },
   createElement: tag => {
     const el = { tagName: String(tag).toUpperCase(), dataset: {}, style: {}, setAttribute(){}, appendChild(){}, removeChild(){}, pause(){}, removeAttribute(){}, play: () => Promise.resolve(), addEventListener(){}, removeEventListener(){} };
     // insertCss builds a <style> then assigns textContent; capture the element
@@ -77,8 +84,8 @@ globalThis.document = {
   head: { appendChild() {}, removeChild() {} },
 };
 globalThis.Audio = function(){ this.play = () => Promise.resolve(); this.pause=()=>{}; this.setAttribute=()=>{}; this.removeAttribute=()=>{}; };
-// in-memory localStorage so the i18n persistence (loadPersistedLang/setLang) works
-const memStore = new Map();
+// In-memory localStorage for persisted plugin settings.
+const memStore = new Map([['dsh-tts-lang', 'en']]);
 globalThis.localStorage = {
   getItem: k => (memStore.has(k) ? memStore.get(k) : null),
   setItem: (k, v) => memStore.set(k, String(v)),
@@ -123,28 +130,27 @@ try {
   check('stylesheet reaches its last rule', sheet.includes('.dsh-tts-reading-bar:hover{transform:translateX(0) scale(1.03)}'), sheet.slice(-60));
   check('stylesheet carries the picker and toast-layer rules', sheet.includes('.dsh-tts-dd-trigger{') && sheet.includes('overlayLayer'), undefined);
 
-  // ---- i18n preference persistence (round-trip) ----
-  try {
-    const hooks = globalThis.window.__dshTtsI18n;
-    check('i18n hook exposed for tests', !!hooks && typeof hooks.setLang === 'function');
-    // switch to English -> must persist
-    hooks.setLang('en');
-    check('setLang("en") persists to localStorage', memStore.get('dsh-tts-lang') === 'en',
-      'stored=' + memStore.get('dsh-tts-lang'));
-    check('active locale resolves to en', hooks.current() === 'en', 'current()=' + hooks.current());
-    // simulate reload by re-invoking the loader factory in a fresh module eval that
-    // calls loadPersistedLang() from the same localStorage
-    const src2 = globalThis.__dshTtsClientSrc;
-    const fn2 = new Function('window', 'navigator', 'document', 'Audio', src2 + '\n;return window.__ModuleLoader__;');
-    const ml2 = fn2(globalThis.window, globalThis.navigator, globalThis.document, globalThis.Audio);
-    const I18N2 = globalThis.window.__dshTtsI18n;
-    check('persisted language survives reload (lang=en)', I18N2.lang === 'en', 'lang=' + I18N2.lang);
-    check('persisted language resolves to en after reload', I18N2.current() === 'en');
-    // reset to auto for isolation
-    hooks.setLang('auto');
-  } catch (e) {
-    check('i18n preference persistence round-trip', false, String(e && e.message || e));
-  }
+  // ---- DSH language synchronization ----
+  const hooks = globalThis.window.__dshTtsI18n;
+  let localeChanges = 0;
+  const unsubscribe = hooks.subscribe(() => localeChanges++);
+  check('DSH Chinese overrides and removes the old plugin language preference',
+    hooks.current() === 'zh' && !memStore.has('dsh-tts-lang'));
+  document.documentElement.lang = 'en';
+  onDshLanguageChange();
+  check('switching DSH to English updates the plugin immediately',
+    hooks.current() === 'en' && localeChanges === 1);
+  document.documentElement.lang = 'ja-JP';
+  onDshLanguageChange();
+  check('unsupported DSH languages keep the plugin in English without a redundant update',
+    hooks.current() === 'en' && localeChanges === 1);
+  document.documentElement.lang = 'zh-TW';
+  onDshLanguageChange();
+  check('switching DSH to Traditional Chinese uses the Chinese plugin dictionary',
+    hooks.current() === 'zh' && localeChanges === 2);
+  document.documentElement.lang = 'zh-CN';
+  onDshLanguageChange();
+  unsubscribe();
 
   // ---- settings persistence round-trip (voice, auto-read, provider and prosody) ----
   try {
@@ -256,6 +262,12 @@ if (!failed) {
       // `null` is a legitimate conditional render (e.g. the toast host when no
       // toast is active); only `undefined`/throw counts as broken.
       check(`render ${slot}`, node !== undefined, node === null ? '(conditional null)' : undefined);
+      if (slot === 'conversation.chat.assistant-actions') {
+        const replyIcon = node?.children.find(child => child?.props?.className === 'dsh-tts-action')?.children[0];
+        const settingsIcon = injectedComponents.find(entry => entry.slot === 'settings.section.icon')?.fn()({ size: 20 });
+        check('idle reply action uses the settings speaker icon',
+          replyIcon?.type === 'svg' && JSON.stringify(replyIcon) === JSON.stringify(settingsIcon));
+      }
     } catch (e) {
       check(`render ${slot}`, false, String(e && e.stack || e).slice(0, 200));
     }
@@ -344,15 +356,17 @@ if (!failed) {
         finally { Object.assign(react, orig); }
       };
       const node = renderSettings();
-      const [voiceInput, voiceOutput] = node.children.filter(Boolean);
-      const outputCard = voiceOutput?.children[1];
-      const voiceTest = outputCard?.children[0];
-      check('voice test is the first row inside the voice output card',
+      const [pageTitle, voiceTest, voiceInput, voiceOutput, maintenance] = node.children.filter(Boolean);
+      check('settings use a single localized title and separate cards for preview, input, output and maintenance',
+        pageTitle?.type === 'h1' && allText(pageTitle) === '语音对话' &&
+        voiceTest?.props['aria-label'] === '语音测试' &&
         voiceInput?.props['aria-label'] === '实时对话' &&
         voiceOutput?.props['aria-label'] === '语音输出' &&
-        outputCard?.props.className === 'dsh-tts-settings-card' &&
-        voiceTest?.children[0]?.children[0] === '语音测试' &&
-        voiceTest?.children[1]?.props.className === 'dsh-tts-preview-bar');
+        maintenance?.props['aria-label'] === '数据与缓存' &&
+        [voiceTest, voiceInput, voiceOutput, maintenance].every(
+          group => group?.children[1]?.props.className === 'dsh-tts-settings-card') &&
+        voiceTest?.children[1]?.children[0]?.children[0]?.props.className === 'dsh-tts-preview-bar' &&
+        maintenance?.children[1]?.children.filter(Boolean).length === 2);
       // Boolean options are rendered as the shell's own switch (button[role=switch]),
       // never as a native checkbox whose label repeats the row title.
       const collectSwitches = n => {
@@ -482,6 +496,7 @@ if (!failed) {
       // Entry CTAs removed: provider switch is the only entry (no shortcut cards)
       check('settings hides removed entry CTAs (edge mode)', !allText(node).includes('需要克隆音色') && !allText(node).includes('Index-TTS2 音色'), undefined);
       check('settings omit local model discovery', !allText(node).includes('本机模型与安装'));
+      check('settings omit the plugin-specific language selector', !allText(node).includes('界面语言'));
       check('settings omit custom text preprocessing', !allText(node).includes('文本预处理'));
       check('settings omit the raw Markdown toggle', !allText(node).includes('朗读原始'));
       const settingsText = allText(node);
@@ -546,6 +561,46 @@ if (!failed) {
 
         const originalFetch = globalThis.fetch;
         const passwordInput = tree => findControl(tree, props => props?.type === 'password');
+        const changeKey = tree => findControl(tree, props =>
+          props?.className === 'dsh-tts-browse dsh-tts-settings-action dsh-tts-change-key');
+        const cancelKeyEdit = (providerName, hooks = h) => {
+          changeKey(renderSettings(undefined, hooks))?.onClick();
+          passwordInput(renderSettings(undefined, hooks))?.onChange('synthetic-unsaved-key');
+          const cancel = findControl(renderSettings(undefined, hooks), props =>
+            props?.className?.includes('dsh-tts-cancel-key-change'));
+          const originalFetch = globalThis.fetch;
+          let madeRequest = false;
+          globalThis.fetch = (...args) => {
+            madeRequest = true;
+            return originalFetch(...args);
+          };
+          try {
+            cancel?.onClick();
+          } finally {
+            globalThis.fetch = originalFetch;
+          }
+          const afterCancel = renderSettings(undefined, hooks);
+          const restoredButton = changeKey(afterCancel);
+          restoredButton?.onClick();
+          const reopened = renderSettings(undefined, hooks);
+          check(providerName + ' cancels without a request and discards the draft',
+            !!cancel && !madeRequest && !passwordInput(afterCancel) && !!restoredButton &&
+            passwordInput(reopened)?.value === '');
+          findControl(reopened, props => props?.className?.includes('dsh-tts-cancel-key-change'))?.onClick();
+        };
+        const replaceVerifiedKey = async (providerName, hooks, replacement, submitted) => {
+          const button = changeKey(renderSettings(undefined, hooks));
+          button?.onClick();
+          const input = passwordInput(renderSettings(undefined, hooks));
+          check(providerName + ' opens an empty key field with the shared change-key action',
+            !!button && input?.value === '' && !changeKey(renderSettings(undefined, hooks)));
+          input?.onChange(replacement);
+          await passwordInput(renderSettings(undefined, hooks))?.suffix.props.onClick();
+          const updated = renderSettings(undefined, hooks);
+          check(providerName + ' restores the change-key action after saving the replacement',
+            submitted() === replacement && !passwordInput(updated) && !!changeKey(updated) &&
+            !Array.from(memStore.values()).some(value => value.includes(replacement)));
+        };
         const sampleKey = 'synthetic-elevenlabs-key';
         let configured = false;
         let verified = false;
@@ -601,6 +656,8 @@ if (!failed) {
           await loadKeyStatus(reopened);
           check('reopening settings keeps the verified ElevenLabs key field hidden',
             !passwordInput(renderSettings(undefined, reopened)));
+          await replaceVerifiedKey('ElevenLabs', reopened, 'synthetic-elevenlabs-replacement', () => submittedKey);
+          cancelKeyEdit('ElevenLabs', reopened);
 
           providerControl.onChange('fish-audio');
           const fishEndpoint = '/dsh-tts-api/fish-audio-key';
@@ -635,6 +692,8 @@ if (!failed) {
           await loadKeyStatus(fishReopened, fishEndpoint);
           check('Fish Audio settings stay hidden for an already configured key',
             !passwordInput(renderSettings(undefined, fishReopened)));
+          await replaceVerifiedKey('Fish Audio', fishReopened, 'synthetic-fish-replacement', () => fishPayload?.apiKey);
+          cancelKeyEdit('Fish Audio', fishReopened);
 
           const fishCatalog = '/dsh-tts-api/fish-audio-voices';
           const publicVoice = 'c'.repeat(32);
@@ -706,6 +765,7 @@ if (!failed) {
             minimaxVerified && !!minimaxPicker && !passwordInput(renderSettings()) &&
             !Array.from(memStore.values()).some(value => value.includes(minimaxKey)));
           minimaxPicker.onChange(minimaxVoice);
+          cancelKeyEdit('MiniMax');
           findControl(renderSettings(), props => props?.options?.some(([id]) => id === 'speech-2.8-hd')).onChange('speech-2.8-hd');
           const minimaxPitch = findControl(renderSettings(), props => props?.type === 'range' && props['aria-label'] === '音调');
           minimaxPitch.onChange({ target: { value: '-2' } });
@@ -721,7 +781,7 @@ if (!failed) {
           const lateJob = Promise.withResolvers();
           const previewStarted = Promise.withResolvers();
           const previewCalls = [];
-          const audioHost = injectedComponents.findLast(({ slot, fn }) =>
+          const audioHost = injectedComponents.find(({ slot, fn }) =>
             slot === 'shell.overlay' && fn().name === 'TtsAudioHost')?.fn();
           const setAudio = audioHost().props.ref;
           let audioStarts = 0;
@@ -751,6 +811,48 @@ if (!failed) {
               previewCalls[1][1] === 'POST' && audioStarts === 0);
           } finally {
             setAudio(null);
+          }
+
+          const previousAudioContext = window.AudioContext;
+          const previousWebkitAudioContext = window.webkitAudioContext;
+          const previousLanguage = document.documentElement.lang;
+          const rawChunkError = '模拟上游原始错误';
+          window.AudioContext = undefined;
+          window.webkitAudioContext = undefined;
+          setAudio({ async play() {}, pause() {}, load() {}, removeAttribute() {} });
+          try {
+            for (const [language, localizedMessage, includeCode] of [
+              ['en', 'Later-section synthesis failed', true],
+              ['zh-CN', '后续段落合成失败', false],
+            ]) {
+              document.documentElement.lang = language;
+              const jobId = 'localized-chunk-' + language;
+              const requests = [];
+              globalThis.fetch = async url => {
+                requests.push(String(url));
+                if (url === '/dsh-tts-api/speak') {
+                  return { ok: true, json: async () => ({ jobId, chunks: [false], total: 2 }) };
+                }
+                if (url === '/dsh-tts-api/chunk-next?job=' + jobId) {
+                  const body = { error: rawChunkError };
+                  if (includeCode) body.i18n = { code: 'host.chunkFail' };
+                  return { ok: false, json: async () => body };
+                }
+                return Response.json({});
+              };
+              previewInput(renderSettings()).onChange({ target: { value: jobId } });
+              findControl(renderSettings(), props => props?.onClick?.name === 'onPreview').onClick();
+              await new Promise(resolve => setTimeout(resolve, 220));
+              const contents = allText(renderSettings());
+              check('chunk playback error uses ' + language + ' without showing raw detail',
+                requests.includes("/dsh-tts-api/chunk-next?job=" + jobId) &&
+                contents.includes(localizedMessage) && !contents.includes(rawChunkError));
+            }
+          } finally {
+            setAudio(null);
+            document.documentElement.lang = previousLanguage;
+            window.AudioContext = previousAudioContext;
+            window.webkitAudioContext = previousWebkitAudioContext;
           }
 
           providerControl.onChange('volcengine');
@@ -797,6 +899,8 @@ if (!failed) {
             !Array.from(memStore.values()).some(value => value.includes(volcengineKey)) &&
             volcenginePreview?.provider === 'volcengine' && volcenginePreview?.custom?.prompt === true &&
             volcenginePreview.text === prompt);
+          cancelKeyEdit('Volcengine Ark');
+          providerControl.onChange('edge-tts');
           inputProvider.onChange('volcengine');
           const asrKeyEndpoint = '/dsh-tts-api/volcengine-asr-key';
           const asrKey = 'synthetic-doubao-asr-key';
@@ -819,6 +923,7 @@ if (!failed) {
             asrSaved.voiceInputProvider === 'volcengine' && asrSaved.volcengineAsrResource === asrResource &&
             asrVerification?.apiKey === asrKey && asrVerification.resource === asrResource &&
             !Array.from(memStore.values()).some(value => value.includes(asrKey)));
+          cancelKeyEdit('Volcengine ASR');
           inputProvider.onChange('elevenlabs');
         } finally {
           globalThis.fetch = originalFetch;
@@ -974,12 +1079,12 @@ if (!failed) {
   const headerOk =
     !clientSrc.includes('dsh-tts-nav-pill') &&
     !clientSrc.includes('dsh-tts-search') &&
-    ['input', 'output', 'preferences', 'maintenance'].every(group => clientSrc.includes('settingsGroup(t("settings.group.' + group + '"),')) &&
+    ['input', 'output', 'maintenance'].every(group => clientSrc.includes('settingsGroup(t("settings.group.' + group + '"),')) &&
     clientSrc.includes('"dsh-tts-sec-provider"') &&
     clientSrc.includes('"dsh-tts-sec-data"');
-  const stickyOk = /\.dsh-tts-sticky\{[^}]*position:sticky/.test(clientSrc);
+  const titleOk = /\.dsh-tts-settings-title\{[^}]*font-size:18px[^}]*line-height:28px/.test(clientSrc);
   const noProbe = !clientSrc.includes('/dsh-tts-api/diagnose') && !clientSrc.includes('dsh-tts-sec-diag');
-  check('settings keep sticky preview without running background diagnostics', headerOk && stickyOk && noProbe);
+  check('settings use the shell page title style without running background diagnostics', headerOk && titleOk && noProbe);
 }
 
 // ---- shared slider styling ----
@@ -1025,7 +1130,7 @@ if (!failed) {
     && clientSrc.includes('"save.tip"')
     && clientSrc.includes('"save.scope.provider"')
     && /t\("save\.savedWhat", \{ scope, time \}\)/.test(clientSrc);
-  check('sticky bar reports the last automatic save with a timestamp and scope',
+  check('preview card reports the last automatic save with a timestamp and scope',
     stampOk && uiOk && scopeOk && i18nOk, `stamp=${stampOk} ui=${uiOk} scope=${scopeOk} i18n=${i18nOk}`);
 }
 
@@ -1108,22 +1213,17 @@ if (!failed) {
   check('synth cache controls remain available', cacheOk);
 }
 
-// ---- opaque sticky header and settings icon --------
+// ---- narrow settings layout and sidebar icon ----
 {
-  const stickyOk = /\.dsh-tts-sticky\{[^}]*background:var\(--dsw-alias-bg-layer-1/.test(clientSrc)
-    && !/\.dsh-tts-sticky\{[^}]*backdrop-filter/.test(clientSrc);
-  const previewOk = clientSrc.includes('"dsh-tts-preview-input dsh-tts-preview-bar-input"')
-    && !clientSrc.includes("dsh-tts-sec-preview")
-    && clientSrc.includes('"preview.title": "语音测试"');
+  const narrowOk = /@container \(max-width:420px\)/.test(clientSrc) &&
+    clientSrc.includes('.dsh-tts-module>.dsh-tts-dd{width:100%;max-width:none}');
   const iconSlot = injectedComponents.find(({ slot }) => slot === 'settings.section.icon');
   const icon = iconSlot?.fn()({ size: 20 });
   const iconOk = icon?.type === 'svg' && icon.props.width === 20 && icon.props.height === 20
     && icon.props.fill === 'none' && icon.props.stroke === 'currentColor'
     && icon.children.every(child => child.type === 'path')
-    && icon.children[0]?.props.fill === 'none' && icon.children[0]?.props.stroke === 'currentColor';
-  check('sticky header is opaque, preview is in the header, outline speaker icon registered',
-    stickyOk && previewOk && iconOk,
-    `sticky=${stickyOk} preview=${previewOk} icon=${iconOk}`);
+    && icon.children[0]?.props.strokeLinejoin === 'round';
+  check('narrow panels stack controls and keep the outline settings icon', narrowOk && iconOk);
 }
 
 // Exercise the mounted voice conversation slot with local audio and HTTP doubles.

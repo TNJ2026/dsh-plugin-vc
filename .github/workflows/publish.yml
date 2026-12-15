@@ -6,7 +6,7 @@ name: publish
 # 用法：npm version patch && git push --follow-tags
 #   或：git tag v0.6.7 && git push --tags
 # 前置（一次即可）：npmjs.com 打开本包 Settings -> Trusted Publisher，
-#   选 GitHub Actions，填组织/用户 1624318455、仓库 dsh-plugin-tts、
+#   选 GitHub Actions，填组织/用户 TNJ2026、仓库 dsh-plugin-vc、
 #   workflow 文件名 publish.yml（environment 留空）。配好后无需任何 secret，
 #   发布靠 OIDC 身份 + provenance 直发。
 

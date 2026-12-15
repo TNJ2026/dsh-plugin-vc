@@ -1,6 +1,6 @@
 {
-  "name": "@memef1f1y/dsh-plugin-vc",
-  "description": "DSH 语音助手：Edge TTS、ElevenLabs、Fish Audio、MiniMax、火山引擎，支持自动朗读、选区朗读、长文分块和实时语音对话",
+  "name": "@tnj2026/dsh-plugin-vc",
+  "description": "DSH 语音对话：Edge TTS、ElevenLabs、Fish Audio、MiniMax、火山引擎，支持自动朗读、选区朗读、长文分块和实时语音对话",
   "keywords": [
     "dsh",
     "deepseek-harness",
