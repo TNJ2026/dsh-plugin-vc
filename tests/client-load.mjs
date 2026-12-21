@@ -561,6 +561,7 @@ if (!failed) {
 
         const originalFetch = globalThis.fetch;
         const passwordInput = tree => findControl(tree, props => props?.type === 'password');
+        const verifyKey = tree => findControl(tree, props => props?.className?.includes('dsh-tts-key-verify'));
         const changeKey = tree => findControl(tree, props =>
           props?.className === 'dsh-tts-browse dsh-tts-settings-action dsh-tts-change-key');
         const cancelKeyEdit = (providerName, hooks = h) => {
@@ -595,7 +596,7 @@ if (!failed) {
           check(providerName + ' opens an empty key field with the shared change-key action',
             !!button && input?.value === '' && !changeKey(renderSettings(undefined, hooks)));
           input?.onChange(replacement);
-          await passwordInput(renderSettings(undefined, hooks))?.suffix.props.onClick();
+          await verifyKey(renderSettings(undefined, hooks))?.onClick();
           const updated = renderSettings(undefined, hooks);
           check(providerName + ' restores the change-key action after saving the replacement',
             submitted() === replacement && !passwordInput(updated) && !!changeKey(updated) &&
@@ -634,11 +635,11 @@ if (!failed) {
             allText(renderSettings()).includes('密钥验证接口不可用，请重启 DSH 后重试。'));
           password.onChange(sampleKey);
           nonJsonStatus = 502;
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           check('a non-JSON verification failure shows a localized error',
             allText(renderSettings()).includes('ElevenLabs 请求失败，请检查网络后重试。'));
           nonJsonStatus = 0;
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           check('failed verification keeps the input and shows an error',
             !!passwordInput(renderSettings()) && allText(renderSettings()).includes('密钥无效'));
           configured = true;
@@ -648,7 +649,7 @@ if (!failed) {
             !passwordInput(renderSettings(undefined, preconfigured)) && !verified);
           configured = false;
           allowVerification = true;
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           check('verified key is sent only to the server and the input disappears',
             submittedKey === sampleKey && !passwordInput(renderSettings()) &&
             !Array.from(memStore.values()).some(value => value.includes(sampleKey)));
@@ -680,11 +681,11 @@ if (!failed) {
           check('Fish Audio displays a masked key input when unconfigured',
             fishPassword?.['aria-label'] === 'Fish Audio API 密钥');
           fishPassword.onChange(fishKey);
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           check('Fish Audio keeps the key input and shows the error after rejection',
             !!passwordInput(renderSettings()) && allText(renderSettings()).includes('Fish Audio API 密钥无效'));
           fishValid = true;
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           check('Fish Audio submits the key with the selected model and hides the input after verification',
             fishPayload?.apiKey === fishKey && fishPayload?.model === 's3-pro-free' &&
             !passwordInput(renderSettings()) && !Array.from(memStore.values()).some(value => value.includes(fishKey)));
@@ -758,7 +759,7 @@ if (!failed) {
           check('MiniMax is output-only and shows a masked API key input',
             !inputProvider.options.some(([id]) => id === 'minimax') && minimaxPassword?.['aria-label'] === 'MiniMax API 密钥');
           minimaxPassword.onChange(minimaxKey);
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           await loadKeyStatus(h, minimaxCatalog);
           const minimaxPicker = findControl(renderSettings(), props => props?.options?.some(([id]) => id === minimaxVoice));
           check('MiniMax loads the available voices and keeps the verified key off browser storage',
@@ -878,7 +879,7 @@ if (!failed) {
             allText(renderSettings()).includes('doubao-seed-audio-1-5-261128') &&
             passwordInput(renderSettings())?.['aria-label'] === '火山方舟 API Key');
           passwordInput(renderSettings()).onChange(volcengineKey);
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           const arkSpeaker = 'zh_female_xiaohe_uranus_bigtts';
           findControl(renderSettings(), props => props?.options?.some(([id]) => id === arkSpeaker)).onChange(arkSpeaker);
           findControl(renderSettings(), props => props?.['aria-label'] === '声音描述' && props?.onChange).onChange('清亮轻盈');
@@ -917,7 +918,7 @@ if (!failed) {
           const asrPassword = passwordInput(renderSettings());
           check('Volcengine ASR prompts for a separate Doubao Voice API key', asrPassword?.['aria-label'] === '豆包语音 API Key');
           asrPassword.onChange(asrKey);
-          await passwordInput(renderSettings()).suffix.props.onClick();
+          await verifyKey(renderSettings()).onClick();
           const asrSaved = JSON.parse(memStore.get('dsh-tts-settings'));
           check('Volcengine ASR saves the resource and verifies the key only on the host',
             asrSaved.voiceInputProvider === 'volcengine' && asrSaved.volcengineAsrResource === asrResource &&
@@ -1100,7 +1101,7 @@ if (!failed) {
     /\.dsh-tts-slider\{[^}]*min-height:32px/.test(cssText) &&
     /\.dsh-tts-slider input\[type=range\]\{[^}]*height:18px/.test(cssText) &&
     /\.dsh-tts-slider-scale\{[^}]*line-height:14px/.test(cssText),
-    '110px label column / 120px control+hint column / 32px field box');
+    '144px label column / 154px control+hint column / 32px field box');
 
   check('slider round parts use official radius tokens and corner-shape:round',
     /\.dsh-tts-slider input\[type=range\]\{[^}]*corner-shape:round/.test(cssText) &&
