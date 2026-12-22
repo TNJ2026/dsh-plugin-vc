@@ -22,3 +22,6 @@ credentials.yaml
 
 # local agent workbuddy scratch (evidence shots, memory notes, patch drafts)
 .workbuddy/
+
+# Locally built release assets
+/release-artifacts/

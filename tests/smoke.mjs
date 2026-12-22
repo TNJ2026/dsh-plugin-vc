@@ -95,6 +95,10 @@ const speakRoute = routes.find((r) => r.kind === 'exact' && r.path === '/dsh-tts
 const audioRoute = routes.find((r) => r.kind === 'prefix' && r.path === '/dsh-tts-audio');
 
 check('plugin registers speak and audio routes', speakRoute !== undefined && audioRoute !== undefined);
+check('every plugin HTTP route explicitly requires host admission', routes.length > 0 && routes.every(route => route.auth === 'required'),
+  routes.filter(route => route.auth !== 'required').map(route => route.path).join(', '));
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+check('plugin requires a host with native route admission', manifest.engines?.dsh === '>=0.3.0-rc.1');
 
 {
   const start = speakRoute;

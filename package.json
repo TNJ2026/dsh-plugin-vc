@@ -13,10 +13,11 @@
     "minimax",
     "volcengine"
   ],
-  "version": "0.11.1",
+  "version": "0.11.2",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.1"
   },
   "main": "lib/index.mjs",
   "exports": {
@@ -68,6 +69,7 @@
     "test:client": "node tests/client-load.mjs",
     "test:archive": "node tests/archive-guard.mjs",
     "test:voices": "node tests/voices-dir.mjs",
+    "pack:release": "node tools/pack-release.mjs",
     "test:pack": "node tests/pack-guard.mjs",
     "test:privacy": "node tests/privacy-guard.mjs",
     "test:slots": "node tests/bundle-slot.mjs",

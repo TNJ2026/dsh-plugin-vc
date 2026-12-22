@@ -6,13 +6,19 @@ Voice Conversation adds message read-aloud, selected-text playback, and real-tim
 
 ## Install
 
-You need DeepSeek Harness and Node.js 22 or later. Install this source checkout into the profile you use. The example below uses the `web` profile.
+You need DeepSeek Harness 0.3.0-rc.1 or later and Node.js 22 or later. All plugin HTTP routes require the host's built-in authentication. Starting with v0.11.2, stable releases are distributed as GitHub Release archives rather than npm registry updates. Install the [latest release archive](https://github.com/TNJ2026/dsh-plugin-vc/releases/latest/download/dsh-plugin-vc.tgz) into the profile you use.
+
+```sh
+dsh plugin --profile web add https://github.com/TNJ2026/dsh-plugin-vc/releases/latest/download/dsh-plugin-vc.tgz
+```
+
+For development, install the local checkout instead. The examples use the `web` profile.
 
 ```sh
 dsh plugin --profile web add "file:/path/to/dsh-plugin-vc"
 ```
 
-Replace the example path with the absolute path to this directory, then restart DSH. Open **Settings → Voice Conversation**. On older builds, look under **Settings → Plugins**. When switching installation sources, remove the existing copy from the same profile before adding the replacement. Both copies register the same plugin ID.
+Replace the example path with the absolute path to this directory, then restart DSH. Open **Settings → Voice Conversation**. On older builds, look under **Settings → Plugins**. When switching installation sources, remove the existing copy from the same profile before adding the replacement. Both copies register the same plugin ID. Existing npm installs must switch source to receive GitHub-only updates; catalog update notices additionally depend on the catalog using the Release archive as its installation source.
 
 The package identifier is `@tnj2026/dsh-plugin-vc`.
 

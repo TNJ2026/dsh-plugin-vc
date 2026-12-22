@@ -6,13 +6,19 @@
 
 ## 安装
 
-需要 DeepSeek Harness 和 Node.js 22 或更高版本。将本地源码安装到正在使用的配置中，下面以 `web` 配置为例。
+需要 DeepSeek Harness 0.3.0-rc.1 或更高版本，以及 Node.js 22 或更高版本。插件 HTTP 路由统一使用宿主内置鉴权。从 v0.11.2 起，稳定版本通过 GitHub Release 安装包分发，不再向 npm registry 发布更新。在正在使用的配置中安装[最新发行包](https://github.com/TNJ2026/dsh-plugin-vc/releases/latest/download/dsh-plugin-vc.tgz)：
+
+```sh
+dsh plugin --profile web add https://github.com/TNJ2026/dsh-plugin-vc/releases/latest/download/dsh-plugin-vc.tgz
+```
+
+本地开发也可安装源码，以下示例以 `web` 配置为例。
 
 ```sh
 dsh plugin --profile web add "file:/path/to/dsh-plugin-vc"
 ```
 
-将示例路径换成当前目录的绝对路径，然后重启 DSH。在 **设置 → 语音对话** 中打开插件。旧版 DSH 的入口在 **设置 → 插件** 下。切换安装来源时，先移除同一配置中的旧副本，因为两个副本注册的是同一个插件 ID。
+将示例路径换成当前目录的绝对路径，然后重启 DSH。在 **设置 → 语音对话** 中打开插件。旧版 DSH 的入口在 **设置 → 插件** 下。切换安装来源时，先移除同一配置中的旧副本，因为两个副本注册的是同一个插件 ID。此前通过 npm 安装的用户须切换安装来源才能收到 GitHub 后续版本；社区市场更新提醒还取决于目录是否已切换为 Release 安装源。
 
 安装包名为 `@tnj2026/dsh-plugin-vc`。
 

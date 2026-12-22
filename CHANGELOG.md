@@ -4,6 +4,12 @@
      publish workflow 会自动抽取对应版本小节作为 GitHub Release 说明（extract step）。
      格式约定：每个版本一个 `## vX.Y.Z — YYYY-MM-DD` 小节，新版本在上；小节之间空一行。 -->
 
+## v0.11.2 — 2026-12-22
+
+- HTTP 路由统一启用 DSH 原生鉴权，保留原有本地来源与请求校验。
+- 声明最低宿主版本 DSH 0.3.0-rc.1，并增加全路由鉴权声明的回归断言。
+- 发布渠道切换为 GitHub Release，固定附件名 dsh-plugin-vc.tgz；停止 npm registry 发布。
+
 ## v0.11.1 — 2026-12-21
 
 - 设置页复用 DSH 官方 Menu、Switch、Input 和 Button 组件，统一语音测试、语音输入、语音输出及数据缓存设置的样式。
