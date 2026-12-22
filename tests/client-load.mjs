@@ -266,8 +266,10 @@ if (!failed) {
       if (slot === 'conversation.chat.assistant-actions') {
         const replyIcon = node?.children.find(child => child?.props?.className === 'dsh-tts-action')?.children[0];
         const settingsIcon = injectedComponents.find(entry => entry.slot === 'settings.section.icon')?.fn()({ size: 20 });
-        check('idle reply action uses the settings speaker icon',
-          replyIcon?.type === 'svg' && JSON.stringify(replyIcon) === JSON.stringify(settingsIcon));
+        check('idle reply action retains the speaker icon while settings uses a waveform',
+          replyIcon?.type === 'svg' && replyIcon.children.length === 3 &&
+          replyIcon.children[0]?.props.strokeLinejoin === 'round' &&
+          settingsIcon?.type === 'svg' && settingsIcon.children.length === 1);
       }
     } catch (e) {
       check(`render ${slot}`, false, String(e && e.stack || e).slice(0, 200));
@@ -1121,6 +1123,23 @@ if (!failed) {
     plainText('[whispers] 2026/12/08 发布，and/or。') === '[whispers] 2026/12/08 发布，and/or。');
   check('spoken text skips protocol-relative URLs, local addresses and network shares',
     plainText('file:///tmp/test.txt //example.org/path localhost:3000 127.0.0.1:8000/api \\\\server\\share\\data\n完毕。') === '完毕。');
+  check('inline code displays literal tag names and preserves neighboring voice commands',
+    plainText('[excited] ` [happy] ` 和 `` `[whispering]` `` [sad]。') === '[excited] happy 和 whispering [sad]。');
+  check('fenced and indented code blocks never forward display tags',
+    plainText('[excited] 开场。\n\n~~~js\n[happy]\n~~~\n\n    [whispering]\n\n```\n[sad]\n```\n\n[whispers] 结束。') === '[excited] 开场。 [whispers] 结束。');
+  check('nested Markdown link labels and destinations cannot activate voice commands',
+    plainText('[excited] [参考 [happy]](https://example.com/docs(v2)?tag=[sad]) [whispers](https://example.com) ![[laughing]](image.png) [sad]。') === '[excited] 参考 happy whispers [sad]。');
+  check('link syntax ignores code brackets, HTML attributes and parentheses inside a quoted title',
+    plainText('[参考 `]` <b title="]">[happy]</b>](https://example.com "Title ) [sad]") [excited]。') === '参考 happy [excited]。');
+  check('full, collapsed and shortcut reference links display literal tags',
+    plainText('[参考 [happy]][doc] [sad][] [whispers] [excited] 正文。\n\n[doc]: https://example.com\n[sad]: https://example.com\n[whispers]: https://example.com') === '参考 happy sad whispers [excited] 正文。');
+  check('nested HTML, quoted attributes and comments cannot activate voice commands',
+    plainText('[excited] <span title="[sad] >">[happy] <b>[whispers]</b></span><!-- [crying] --><img alt="[laughing]"/> [sad]。') === '[excited] happy whispers [sad]。' &&
+    plainText('<code>`[happy]</code> [excited] 正文。') === 'happy [excited] 正文。');
+  check('escaped Markdown brackets and unclosed display markup cannot activate voice commands',
+    plainText('\\[happy\\] ` [sad]') === 'happy sad' && plainText('<strong>[happy]') === 'happy');
+  check('normal voice commands including consecutive tags remain intact',
+    plainText('[excited][whispers] 你好。 [sad]。') === '[excited][whispers] 你好。 [sad]。');
 }
 
 // ---- unified TextInput: official focus ring + clear (×) + migrated fields ----
@@ -1279,9 +1298,9 @@ if (!failed) {
   const icon = iconSlot?.fn()({ size: 20 });
   const iconOk = icon?.type === 'svg' && icon.props.width === 20 && icon.props.height === 20
     && icon.props.fill === 'none' && icon.props.stroke === 'currentColor'
-    && icon.children.every(child => child.type === 'path')
-    && icon.children[0]?.props.strokeLinejoin === 'round';
-  check('narrow panels stack controls and keep the outline settings icon', narrowOk && iconOk);
+    && icon.props.strokeLinecap === 'round' && icon.children.length === 1
+    && icon.children[0]?.type === 'path' && (icon.children[0].props.d.match(/M/g) || []).length === 5;
+  check('narrow panels stack controls and settings uses an outline waveform', narrowOk && iconOk);
 }
 
 // Exercise the mounted voice conversation slot with local audio and HTTP doubles.
@@ -1442,7 +1461,7 @@ if (!failed) {
     check('caption clears after message submission while the waveform stays visible', !liveCaption(render()) && !!voiceMeter(render()));
 
     const audience = text => ({ kind: 'assistant', turn: 1, step: 1, blocks: [{ kind: 'text', text }] });
-    const tableHeader = '| Metric! | Detail? |';
+    const tableHeader = '| [happy] Metric! | Detail? |';
     const withTable = 'First sentence!\n\n' + tableHeader;
     running = true;
     trajectory = { partial: audience(withTable), eventNodes: [] };
@@ -1456,20 +1475,46 @@ if (!failed) {
     await flush();
     check('voice conversation does not read a table header while its separator is still streaming',
       spoken.join('|') === 'First sentence!');
-    trajectory = { partial: audience(withTable + '\n| :--- | ---: |\n| Body! | Value? |'), eventNodes: [] };
+    trajectory = { partial: audience(withTable + '\n| :--- | ---: |\n| [sad] Body! | Value? |'), eventNodes: [] };
     render();
     await flush();
     check('voice conversation does not read streaming table rows', spoken.join('|') === 'First sentence!');
-    const afterTable = withTable + '\n| :--- | ---: |\n| Body! | Value? |\n\n';
+    const afterTable = withTable + '\n| :--- | ---: |\n| [sad] Body! | Value? |\n\n';
     trajectory = { partial: audience(afterTable + 'https://example.com/api?key=one'), eventNodes: [] };
     render();
     await flush();
     check('voice conversation skips URLs with query punctuation before splitting sentences',
       spoken.join('|') === 'First sentence!');
-    trajectory = { partial: null, eventNodes: [audience(afterTable + 'https://example.com/api?key=one\n./logs/build.log\nNext sentence.')] };
+    const afterReferences = afterTable + 'https://example.com/api?key=one\n./logs/build.log\n';
+    const fenced = afterReferences + '~~~js\n[laughing]！\n';
+    trajectory = { partial: audience(fenced), eventNodes: [] };
     render();
     await flush();
-    check('voice conversation reads the final tail once', spoken.join('|') === 'First sentence!|Next sentence.');
+    check('voice conversation suppresses tags in an unfinished fenced code block', spoken.join('|') === 'First sentence!');
+    const linkPrefix = fenced + '~~~\n[参考 [happy]](https://example.com/api?tag=[sad]';
+    trajectory = { partial: audience(linkPrefix), eventNodes: [] };
+    render();
+    await flush();
+    check('voice conversation waits for incomplete link destinations before reading labels', spoken.join('|') === 'First sentence!');
+    const inline = linkPrefix + ') ` [whispering]！';
+    trajectory = { partial: audience(inline), eventNodes: [] };
+    render();
+    await flush();
+    check('voice conversation neutralizes display tags before the inline code span closes',
+      spoken.join('|') === 'First sentence!|参考 happy whispering ！', JSON.stringify(spoken));
+    audio.onended();
+    const html = inline + '` <span title="[crying]">[happy]！';
+    trajectory = { partial: audience(html), eventNodes: [] };
+    render();
+    await flush();
+    check('voice conversation neutralizes display tags inside HTML before the closing tag arrives',
+      spoken.join('|') === 'First sentence!|参考 happy whispering ！|happy ！', JSON.stringify(spoken));
+    audio.onended();
+    trajectory = { partial: null, eventNodes: [audience(html + '</span> [excited] Next sentence.')] };
+    render();
+    await flush();
+    check('voice conversation sends display labels as text and reads the final tail once with the genuine tag',
+      spoken.join('|') === 'First sentence!|参考 happy whispering ！|happy ！|[excited] Next sentence.', JSON.stringify(spoken));
     running = false;
     const playingNode = render();
     check('voice meter stays mini while the final audio is playing', meterMini(playingNode) && !meterHidden(playingNode));
@@ -1498,7 +1543,7 @@ if (!failed) {
     const resumedNode = render();
     check('voice meter reappears at full size when speech resumes', !meterHidden(resumedNode) && !meterMini(resumedNode)
       && liveCaption(resumedNode) === '你');
-    check('speaking again discards further audio from the previous turn', spoken.length === 2);
+    check('speaking again discards further audio from the previous turn', spoken.length === 4);
     voiceButton(render()).props.onClick();
     const stoppedNode = render();
     await flush();

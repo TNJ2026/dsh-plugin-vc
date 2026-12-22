@@ -84,7 +84,7 @@ try {
   const setMode = (action, token, audioTags) => request(modeRoute, {
     method: 'POST', url: modeRoute + '?' + new URLSearchParams({ action, token, audioTags, session: session.id }),
   });
-  assert.match(voiceContext.text({ session }), /关闭/);
+  assert.match(voiceContext.text({ session }), /关闭.*使用普通文字回复/);
   assert.equal((await setMode('start', oldModeId, '1')).code, 200);
   const tagContext = voiceContext.text({ session });
   const tags = VOICE_TAG_GROUPS.flatMap(group => group.tags);
@@ -92,6 +92,22 @@ try {
   assert.equal(new Set(tags.map(({ tag }) => tag)).size, 73);
   assert.ok(tags.every(({ zh, en }) => zh && en));
   assert.match(tagContext, /内置的 Fish Audio 方括号标签.*ElevenLabs Eleven v4 的默认候选列表/);
+  assert.match(tagContext, /用户要求不用语音控制标签时，使用普通文字回复/);
+  assert.match(tagContext, /优先保证语气自然、合理/);
+  assert.match(tagContext, /自主判断每句是否需要标签、使用哪些标签以及使用多少/);
+  assert.match(tagContext, /不需要标签的句子可以直接使用普通文字/);
+  assert.match(tagContext, /长句最多使用三个标签/);
+  assert.match(tagContext, /从下方完整的五类候选中选择最贴切的标签/);
+  assert.match(tagContext, /语气一致时可以重复使用同一标签/);
+  assert.match(tagContext, /不要为了增加使用频率、标签数量或多样性而强行添加或更换标签/);
+  assert.doesNotMatch(tagContext, /每五句|通常每句|绝大多数/);
+  assert.match(tagContext, /语音控制标签必须放在句首、句尾（句末标点之前），或独立作为一个句子（标签后使用句末标点，无需另起一行）/);
+  assert.match(tagContext, /禁止将语音控制标签插入句子中间/);
+  assert.match(tagContext, /禁止在表格、行内代码、代码块、链接（包括链接文字和目标地址）及 HTML 内嵌入用于控制朗读的语气或情绪标签/);
+  assert.match(tagContext, /用户要求列举、说明、引用或演示标签时，允许按用户要求在表格、行内代码、代码块、链接或 HTML 中原样展示标签/);
+  assert.match(tagContext, /优先使用内联链接或显式引用链接/);
+  assert.match(tagContext, /文字内容或语法示例，不属于语音控制指令，不受语音控制标签的位置和数量限制/);
+  assert.match(tagContext, /代码块、命令、链接和引用保持原样/);
   assert.doesNotMatch(tagContext, /Soul|Agent Plus/i);
   assert.deepEqual(tagContext.match(/\[[a-z -]+\]/g), tags.map(({ tag }) => tag));
   assert.ok(tags.every(({ tag, zh }) => tagContext.includes(`${tag} ${zh}`)));
