@@ -527,7 +527,8 @@ if (!failed) {
         check('Edge settings identify the speech provider and voice tuning',
           allText(node).includes('朗读服务') &&
           allText(node).includes('调节 Edge TTS 的合成声音。'));
-        check('Edge does not show an unsupported tag reference', !tagReference(node));
+        const edgeReference = tagReference(node);
+        check('Edge shows the tag reference without automatic tag usage', edgeReference?.props.supportsTags === false);
         const inputProvider = findControl(node, props => props?.label === '语音输入' && props.options);
         inputProvider.onChange('zipformer2');
         check('voice input changes report the correct save scope',
@@ -545,14 +546,14 @@ if (!failed) {
         providerControl.onChange('fish-audio');
         const fishAudioSettings = renderSettings();
         const tagPanel = tagReference(fishAudioSettings);
-        check('Fish Audio has a self-contained tag reference', tagPanel?.props.provider === 'fish-audio');
+        check('Fish Audio has a self-contained tag reference', tagPanel?.props.provider === 'fish-audio' && tagPanel.props.supportsTags === true);
         if (tagPanel) {
           const tagHooks = makeHookCtx();
-          const renderTagPanel = effects => {
+          const renderTagPanel = (effects, props = tagPanel.props) => {
             tagHooks.reset();
             react.useState = tagHooks.useState;
             react.useEffect = fn => { effects?.push(fn); return tagHooks.useEffect(fn); };
-            try { return tagPanel.type(tagPanel.props); }
+            try { return tagPanel.type(props); }
             finally { Object.assign(react, orig); }
           };
           const toggle = tree => findControl(tree, props => typeof props?.['aria-expanded'] === 'boolean');
@@ -570,6 +571,10 @@ if (!failed) {
             const expanded = renderTagPanel();
             check('tag reference fetches and displays all 73 tags and descriptions from the plugin',
               requested === '/dsh-tts-api/voice-tags' && VOICE_TAG_GROUPS.flatMap(group => group.tags).every(({ tag, zh }) => allText(expanded).includes(tag) && allText(expanded).includes(zh)));
+            const edgeExpanded = renderTagPanel(undefined, edgeReference.props);
+            check('tag reference remains expanded in Edge with the plain-text usage explanation',
+              allText(edgeExpanded).includes('当前朗读模型的实时对话使用普通文字回复') &&
+              VOICE_TAG_GROUPS.flatMap(group => group.tags).every(({ tag }) => allText(edgeExpanded).includes(tag)));
             const lang = document.documentElement.lang;
             try {
               document.documentElement.lang = 'en';
@@ -594,14 +599,16 @@ if (!failed) {
           storedFishAudio.provider === 'fish-audio' && storedFishAudio.fishAudio.model === 's3-pro-free');
         providerControl.onChange('elevenlabs');
         const elevenLabsSettings = renderSettings();
-        check('Eleven v4 shows the shared candidate reference', tagReference(elevenLabsSettings)?.props.provider === 'elevenlabs');
+        check('Eleven v4 shows the shared candidate reference', tagReference(elevenLabsSettings)?.props.supportsTags === true);
         check('Eleven v4 default voice test includes both tags and sends them through cleanup',
           previewInput(elevenLabsSettings)?.value === taggedSample &&
           globalThis.window.__dshTtsPlainText(taggedSample) === taggedSample);
         const modelControl = findControl(elevenLabsSettings, props => props?.options?.some(([id]) => id === 'eleven_v4'));
         modelControl.onChange('eleven_flash_v2_5');
         check('switching to Eleven Flash uses the untagged default', previewInput(renderSettings())?.value === plainSample);
-        check('Eleven Flash does not show the tag reference', !tagReference(renderSettings()));
+        check('Eleven Flash shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
+        modelControl.onChange('eleven_multilingual_v2');
+        check('Eleven Multilingual shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
         previewInput(renderSettings()).onChange({ target: { value: '自定义试听内容' } });
         modelControl.onChange('eleven_v4');
         check('changing models preserves and remembers the custom voice test',
@@ -781,6 +788,7 @@ if (!failed) {
           check('Fish Audio restores the low-latency preference on S3 Pro', fishLowLatency()?.checked === true);
 
           providerControl.onChange('minimax');
+          check('MiniMax shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
           const minimaxCatalog = '/dsh-tts-api/minimax-voices';
           const minimaxKey = 'synthetic-minimax-key';
           const minimaxVoice = 'Chinese (Mandarin)_Reliable_Executive';
@@ -905,6 +913,7 @@ if (!failed) {
           }
 
           providerControl.onChange('volcengine');
+          check('Volcengine shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
           const volcengineEndpoint = '/dsh-tts-api/volcengine-key';
           const volcengineKey = 'synthetic-volcengine-key';
           let volcengineVerified = false;
