@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { VOICE_TAG_GROUPS } from '../lib/voice-tags.mjs';
 
 const results = [];
 function check(name, ok, detail) { results.push({ name, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`); }
@@ -511,6 +512,14 @@ if (!failed) {
         }
       };
       const previewInput = tree => findControl(tree, props => props?.className?.includes('dsh-tts-preview-bar-input'));
+      const tagReference = tree => {
+        if (!tree || typeof tree !== 'object') return undefined;
+        if (tree.type?.name === 'VoiceTagReference') return tree;
+        for (const child of Array.isArray(tree) ? tree : tree.children || []) {
+          const found = tagReference(child);
+          if (found) return found;
+        }
+      };
       const providerControl = findControl(node, props => props?.options?.some(([id]) => id === 'edge-tts'));
       const savedSettings = memStore.get('dsh-tts-settings');
       const plainSample = '你好呀，这里是语音测试。';
@@ -518,6 +527,7 @@ if (!failed) {
         check('Edge settings identify the speech provider and voice tuning',
           allText(node).includes('朗读服务') &&
           allText(node).includes('调节 Edge TTS 的合成声音。'));
+        check('Edge does not show an unsupported tag reference', !tagReference(node));
         const inputProvider = findControl(node, props => props?.label === '语音输入' && props.options);
         inputProvider.onChange('zipformer2');
         check('voice input changes report the correct save scope',
@@ -534,6 +544,42 @@ if (!failed) {
           !inputProvider.options.some(([id]) => id === 'fish-audio'));
         providerControl.onChange('fish-audio');
         const fishAudioSettings = renderSettings();
+        const tagPanel = tagReference(fishAudioSettings);
+        check('Fish Audio has a self-contained tag reference', tagPanel?.props.provider === 'fish-audio');
+        if (tagPanel) {
+          const tagHooks = makeHookCtx();
+          const renderTagPanel = effects => {
+            tagHooks.reset();
+            react.useState = tagHooks.useState;
+            react.useEffect = fn => { effects?.push(fn); return tagHooks.useEffect(fn); };
+            try { return tagPanel.type(tagPanel.props); }
+            finally { Object.assign(react, orig); }
+          };
+          const toggle = tree => findControl(tree, props => typeof props?.['aria-expanded'] === 'boolean');
+          const collapsed = renderTagPanel();
+          check('tag reference starts collapsed', toggle(collapsed)?.['aria-expanded'] === false);
+          toggle(collapsed).onClick();
+          const effects = [];
+          check('expanding tags shows localized loading state', allText(renderTagPanel(effects)).includes('正在加载标签'));
+          const savedFetch = globalThis.fetch;
+          let requested = '';
+          globalThis.fetch = async url => { requested = url; return { ok: true, json: async () => ({ groups: VOICE_TAG_GROUPS }) }; };
+          try {
+            const cleanup = effects.find(effect => effect.toString().includes('/dsh-tts-api/voice-tags'))();
+            await new Promise(resolve => setImmediate(resolve));
+            const expanded = renderTagPanel();
+            check('tag reference fetches and displays all 73 tags and descriptions from the plugin',
+              requested === '/dsh-tts-api/voice-tags' && VOICE_TAG_GROUPS.flatMap(group => group.tags).every(({ tag, zh }) => allText(expanded).includes(tag) && allText(expanded).includes(zh)));
+            const lang = document.documentElement.lang;
+            try {
+              document.documentElement.lang = 'en';
+              check('tag reference follows DSH locale', allText(renderTagPanel()).includes('Tone and emotion tags') && allText(renderTagPanel()).includes('Bright, cheerful delivery.'));
+            } finally { document.documentElement.lang = lang; }
+            toggle(expanded).onClick();
+            check('collapsing the reference hides the full list', !allText(renderTagPanel()).includes('[happy]'));
+            cleanup();
+          } finally { globalThis.fetch = savedFetch; }
+        }
         const taggedSample = '[excited] 你好呀，[whispering] 这里是语音测试。';
         const fishAudioModel = findControl(fishAudioSettings, props => props?.options?.some(([id]) => id === 's3-pro'));
         const fishAudioVoice = findControl(fishAudioSettings, props => props?.options?.some(([id, label]) => id === '' && label === '服务默认音色'));
@@ -548,12 +594,14 @@ if (!failed) {
           storedFishAudio.provider === 'fish-audio' && storedFishAudio.fishAudio.model === 's3-pro-free');
         providerControl.onChange('elevenlabs');
         const elevenLabsSettings = renderSettings();
+        check('Eleven v4 shows the shared candidate reference', tagReference(elevenLabsSettings)?.props.provider === 'elevenlabs');
         check('Eleven v4 default voice test includes both tags and sends them through cleanup',
           previewInput(elevenLabsSettings)?.value === taggedSample &&
           globalThis.window.__dshTtsPlainText(taggedSample) === taggedSample);
         const modelControl = findControl(elevenLabsSettings, props => props?.options?.some(([id]) => id === 'eleven_v4'));
         modelControl.onChange('eleven_flash_v2_5');
         check('switching to Eleven Flash uses the untagged default', previewInput(renderSettings())?.value === plainSample);
+        check('Eleven Flash does not show the tag reference', !tagReference(renderSettings()));
         previewInput(renderSettings()).onChange({ target: { value: '自定义试听内容' } });
         modelControl.onChange('eleven_v4');
         check('changing models preserves and remembers the custom voice test',

@@ -59,6 +59,7 @@ const required = [
   'lib/index.mjs',
   'lib/client.js',
   'lib/voice-chat-asr.mjs',
+  'lib/voice-tags.mjs',
   'lib/zipformer-asr.mjs',
   'lib/zipformer-worker.mjs',
   'cordis.patch.yml',

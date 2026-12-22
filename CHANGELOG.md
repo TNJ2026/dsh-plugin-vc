@@ -4,6 +4,10 @@
      publish workflow 会自动抽取对应版本小节作为 GitHub Release 说明（extract step）。
      格式约定：每个版本一个 `## vX.Y.Z — YYYY-MM-DD` 小节，新版本在上；小节之间空一行。 -->
 
+## v0.11.3 — 2026-12-22
+
+- 内置 73 个语气、情绪及音效标签。支持 Fish Audio 和 Eleven v4 实时语音对话时自动注入标签参考，无需 Agent Plus，设置页提供可折叠的中英文标签列表。
+
 ## v0.11.2 — 2026-12-22
 
 - HTTP 路由统一启用 DSH 原生鉴权，保留原有本地来源与请求校验。
