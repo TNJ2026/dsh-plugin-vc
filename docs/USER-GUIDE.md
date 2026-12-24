@@ -106,11 +106,12 @@
 
 ### 实时对话
 
-插件设置的「语音输入」可选择 **本地 Zipformer2**、**ElevenLabs** 或 **火山引擎 ASR**。默认沿用 ElevenLabs。切换会结束当次实时对话，下次开启时使用新选项。朗读使用「语音输出」里选定的「朗读服务」。
+插件设置的「语音输入」可选择 **本地 Zipformer2**、**ElevenLabs**、**火山引擎 ASR** 或 **Fish Audio**。默认沿用 ElevenLabs。切换会结束当次实时对话，下次开启时使用新选项。朗读使用「语音输出」里选定的「朗读服务」。
 
 - **本地 Zipformer2** 在运行 DSH 的机器上流式识别普通话，无需 API 密钥。首次启动会下载约 167 MB 模型，默认缓存在 `~/.dsh/dsh-plugin-vc/asr/zipformer2/`。模型准备完毕后可离线转写，麦克风音频不会发送到云端识别服务。
 - **ElevenLabs** 使用 Scribe v3 Live，复用朗读设置里验证过的密钥，或服务端的 `ELEVENLABS_API_KEY`。密钥需要语音识别权限。麦克风音频会发送到 ElevenLabs，使用账号的转写额度。首次使用若提示服务条款，需在 ElevenLabs 控制台处理。
 - **火山引擎 ASR** 使用豆包流式语音识别 2.0。选择账号已开通的小时版或并发版，输入豆包语音控制台的 API Key，再点「验证并保存」。也可在 DSH 服务端设置 `VOLCENGINE_ASR_API_KEY`。开启实时对话后，麦克风音频会发送到豆包语音进行转写。[豆包流式 ASR 文档](https://docs.volcengine.com/docs/doubao-voice/large-model-streaming-automatic-speech-recognition-api-1?lang=zh)
+- **Fish Audio** 使用 Transcribe Stream 2 实时转写。可在「语音输入」验证具有 `stt:write` 权限的密钥，或在服务端设置 `FISH_AUDIO_ASR_API_KEY`。若未配置专用密钥，会复用 Fish Audio 朗读密钥或 `FISH_API_KEY`。麦克风音频会发送到 Fish Audio，转写按会话时长消耗 API 额度。密钥验证会建立转写连接，无需麦克风音频。 [Fish Audio 实时转写文档](https://docs.fish.audio/features/speech-to-text/realtime)
 
 输入框为空且没有任务运行时，发送按钮的位置会显示「实时对话」图标。点击图标并允许麦克风访问后即可说话。识别文本会实时显示，停顿约一秒后自动发送。
 

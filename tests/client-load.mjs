@@ -264,7 +264,7 @@ if (!failed) {
       // toast is active); only `undefined`/throw counts as broken.
       check(`render ${slot}`, node !== undefined, node === null ? '(conditional null)' : undefined);
       if (slot === 'conversation.chat.assistant-actions') {
-        const replyIcon = node?.children.find(child => child?.props?.className === 'dsh-tts-action')?.children[0];
+        const replyIcon = node?.children.find(child => child?.props?.className?.split(' ').includes('dsh-tts-reply-read'))?.children[0];
         const settingsIcon = injectedComponents.find(entry => entry.slot === 'settings.section.icon')?.fn()({ size: 20 });
         check('idle reply action retains the speaker icon while settings uses a waveform',
           replyIcon?.type === 'svg' && replyIcon.children.length === 3 &&
@@ -542,9 +542,9 @@ if (!failed) {
           !providerControl.options.some(([id]) => id === 'google-cloud-tts'));
         check('default voice test uses the new plain sentence in Edge', previewInput(node)?.value === plainSample);
         check('RVC is absent from the selectable providers', !providerControl.options.some(([id]) => id === 'rvc'));
-        check('Fish Audio is available for output and excluded from speech recognition',
+        check('Fish Audio can be selected independently for audio output and speech recognition',
           providerControl.options.some(([id]) => id === 'fish-audio') &&
-          !inputProvider.options.some(([id]) => id === 'fish-audio'));
+          inputProvider.options.some(([id]) => id === 'fish-audio'));
         providerControl.onChange('fish-audio');
         const fishAudioSettings = renderSettings();
         const tagPanel = tagReference(fishAudioSettings);
@@ -680,9 +680,12 @@ if (!failed) {
         const loadKeyStatus = async (hooks, endpoint = '/dsh-tts-api/elevenlabs-key') => {
           const effects = [];
           renderSettings(effects, hooks);
-          const cleanup = effects.find(effect => effect.toString().includes(endpoint))();
+          const matching = effects.filter(effect => effect.toString().includes(
+            endpoint.endsWith('-asr-key') ? 'fetch(endpoint,' : endpoint));
+          if (!matching.length) throw new Error(`Missing key status effect for ${endpoint}`);
+          const cleanups = matching.map(effect => effect());
           await new Promise(resolve => setImmediate(resolve));
-          cleanup();
+          for (const cleanup of cleanups) cleanup?.();
         };
         try {
           await loadKeyStatus(h);
@@ -984,6 +987,26 @@ if (!failed) {
             asrVerification?.apiKey === asrKey && asrVerification.resource === asrResource &&
             !Array.from(memStore.values()).some(value => value.includes(asrKey)));
           cancelKeyEdit('Volcengine ASR');
+          inputProvider.onChange('fish-audio');
+          const fishAsrEndpoint = '/dsh-tts-api/fish-audio-asr-key';
+          const fishAsrKey = 'synthetic-fish-stt-key';
+          let fishAsrVerification;
+          globalThis.fetch = async (url, options) => {
+            if (url !== fishAsrEndpoint) throw new Error('Unexpected Fish Audio ASR credential request');
+            if (options.method !== 'POST') return Response.json({ configured: false });
+            fishAsrVerification = JSON.parse(options.body);
+            return Response.json({ verified: true });
+          };
+          await loadKeyStatus(h, fishAsrEndpoint);
+          const fishAsrPassword = passwordInput(renderSettings());
+          check('Fish Audio transcription key is editable with Edge TTS selected',
+            fishAsrPassword?.['aria-label'] === 'Fish Audio 识别 API 密钥');
+          fishAsrPassword.onChange(fishAsrKey);
+          await verifyKey(renderSettings()).onClick();
+          check('Fish Audio ASR verifies on its own endpoint without storing the credential in the browser',
+            fishAsrVerification?.apiKey === fishAsrKey && !passwordInput(renderSettings()) &&
+            !Array.from(memStore.values()).some(value => value.includes(fishAsrKey)));
+          cancelKeyEdit('Fish Audio ASR');
           inputProvider.onChange('elevenlabs');
         } finally {
           globalThis.fetch = originalFetch;
@@ -1384,7 +1407,8 @@ if (!failed) {
         const endpoint = new URL(url, 'http://localhost');
         const action = endpoint.searchParams.get('action');
         const provider = endpoint.pathname.endsWith('/zipformer2') ? 'zipformer2'
-          : endpoint.pathname.endsWith('/volcengine') ? 'volcengine' : 'elevenlabs';
+          : endpoint.pathname.endsWith('/volcengine') ? 'volcengine'
+          : endpoint.pathname.endsWith('/fish-audio') ? 'fish-audio' : 'elevenlabs';
         asrCalls.push([provider, action, endpoint.searchParams.get('resource')]);
         return Response.json({ text: action === 'feed' ? '你' : action === 'finish' ? '你好' : '' });
       }
@@ -1599,8 +1623,22 @@ if (!failed) {
     check('Volcengine ASR routes preparation, microphone frames and finalization to Doubao with the selected resource',
       ['prepare', 'feed', 'finish'].every(action => doubaoCalls.some(([, called]) => called === action)) &&
       doubaoCalls.every(([provider, , resource]) => provider === 'volcengine' && resource === 'volc.seedasr.sauc.duration'));
+    voiceInput.props.onChange('fish-audio');
+    const fishStart = asrCalls.length;
+    voiceButton(render()).props.onClick();
+    await flush();
+    render();
+    frame(0.18);
+    frame(0.18);
+    for (let i = 0; i < 8; i++) { frame(0); await flush(); }
+    const fishCalls = asrCalls.slice(fishStart);
+    check('Fish Audio routes the full microphone utterance to its own ASR endpoint independently of output',
+      JSON.parse(memStore.get('dsh-tts-settings')).voiceInputProvider === 'fish-audio' &&
+      ['prepare', 'feed', 'finish'].every(action => fishCalls.some(([, called]) => called === action)) &&
+      fishCalls.every(([provider, , resource]) => provider === 'fish-audio' && resource === null) &&
+      modeTags.at(-1) === '0');
     voiceInput.props.onChange('elevenlabs');
-    const output = findSettingsControl(settingsNode, props => props?.options?.some(([id]) => id === 'fish-audio'));
+    const output = findSettingsControl(settingsNode, props => props?.options?.some(([id]) => id === 'edge-tts'));
     output.props.onChange('fish-audio');
     try {
       voiceButton(render()).props.onClick();

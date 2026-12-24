@@ -11,6 +11,7 @@ const { decode } = sdkRequire('@msgpack/msgpack');
 const home = mkdtempSync(path.join(tmpdir(), 'dsh-fish-audio-test-'));
 process.env.DSH_TTS_HOME = home;
 delete process.env.FISH_API_KEY;
+delete process.env.FISH_AUDIO_ASR_API_KEY;
 
 const key = 'synthetic-fish-token';
 const voice = 'f'.repeat(32);
@@ -95,6 +96,9 @@ async function request(route, { url = route, method = 'GET', payload } = {}) {
 
 const voicesRoute = '/dsh-tts-api/fish-audio-voices';
 const keyRoute = '/dsh-tts-api/fish-audio-key';
+const asrKeyRoute = '/dsh-tts-api/fish-audio-asr-key';
+const asrRoute = '/dsh-tts-api/voice-chat/asr/fish-audio';
+const prepareAsr = () => request(asrRoute, { url: asrRoute + '?action=prepare', method: 'POST' });
 const speak = (text, custom) => request('/dsh-tts-api/speak', { method: 'POST', payload: { provider: 'fish-audio', text, custom } });
 const json = res => JSON.parse(res.body);
 
@@ -112,12 +116,21 @@ try {
     assert.equal(json(await speak('Missing API key.')).i18n.code, 'host.fishAudioNoKey');
     assert.equal(json(await request(voicesRoute)).i18n.code, 'host.fishAudioNoKey');
     assert.deepEqual(json(await request(keyRoute)), { configured: false, verified: false });
+    assert.deepEqual(json(await request(asrKeyRoute)), { configured: false, verified: false });
+    assert.equal(json(await prepareAsr()).i18n.code, 'host.fishAudioNoKey');
+    process.env.FISH_AUDIO_ASR_API_KEY = 'synthetic-asr-only-key';
+    assert.equal((await prepareAsr()).code, 200);
+    assert.deepEqual(json(await request(asrKeyRoute)), { configured: true, verified: false });
+    assert.deepEqual(json(await request(keyRoute)), { configured: false, verified: false });
+    delete process.env.FISH_AUDIO_ASR_API_KEY;
     assert.equal(conversions.length, 0);
     assert.equal(pages.length, 0);
   }
 
   process.env.FISH_API_KEY = key;
   assert.deepEqual(json(await request(keyRoute)), { configured: true, verified: false });
+  assert.deepEqual(json(await request(asrKeyRoute)), { configured: true, verified: false });
+  assert.equal((await prepareAsr()).code, 200);
   const catalog = await request(voicesRoute);
   assert.equal(catalog.code, 200);
   assert.deepEqual(pages, ['1', '2']);
