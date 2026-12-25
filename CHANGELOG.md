@@ -4,9 +4,10 @@
      publish workflow 会自动抽取对应版本小节作为 GitHub Release 说明（extract step）。
      格式约定：每个版本一个 `## vX.Y.Z — YYYY-MM-DD` 小节，新版本在上；小节之间空一行。 -->
 
-## 未发布
+## v0.11.5 — 2026-12-25
 
 - 语音输入新增 Fish Audio Transcribe Stream 2 实时转写，可独立于朗读服务选择。
+- 优化助手回复朗读图标和语音输入密钥设置。
 
 ## v0.11.4 — 2026-12-22
 
