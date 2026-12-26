@@ -81,8 +81,8 @@ try {
   const session = { id: 'voice-enabled' };
   const oldModeId = '00000000-0000-4000-8000-000000000001';
   const newModeId = '00000000-0000-4000-8000-000000000002';
-  const setMode = (action, token, audioTags) => request(modeRoute, {
-    method: 'POST', url: modeRoute + '?' + new URLSearchParams({ action, token, audioTags, session: session.id }),
+  const setMode = (action, token, audioTags, tagAmount = undefined) => request(modeRoute, {
+    method: 'POST', url: modeRoute + '?' + new URLSearchParams({ action, token, audioTags, ...(tagAmount && { tagAmount }), session: session.id }),
   });
   assert.match(voiceContext.text({ session }), /关闭.*使用普通文字回复/);
   assert.equal((await setMode('start', oldModeId, '1')).code, 200);
@@ -91,15 +91,26 @@ try {
   assert.deepEqual(VOICE_TAG_GROUPS.map(group => group.tags.length), [24, 25, 6, 11, 7]);
   assert.equal(new Set(tags.map(({ tag }) => tag)).size, 73);
   assert.ok(tags.every(({ zh, en }) => zh && en));
-  assert.match(tagContext, /内置的 Fish Audio 方括号标签.*ElevenLabs Eleven v4 的默认候选列表/);
+  assert.match(tagContext, /当前会话已启用语气标签[\s\S]*内置的 Fish Audio 方括号标签/);
   assert.match(tagContext, /用户要求不用语音控制标签时，使用普通文字回复/);
   assert.match(tagContext, /优先保证语气自然、合理/);
-  assert.match(tagContext, /自主判断每句是否需要标签、使用哪些标签以及使用多少/);
-  assert.match(tagContext, /不需要标签的句子可以直接使用普通文字/);
-  assert.match(tagContext, /长句最多使用三个标签/);
+  assert.match(tagContext, /默认给首个可朗读的句子加标签，只有一句时也要使用/);
+  assert.match(tagContext, /至少一半的可朗读句子使用标签/);
+  assert.match(tagContext, /每句最多使用两个标签/);
+  for (const [amount, limit, coverage] of [
+    ['low', '一', '最能体现语气的一句'],
+    ['high', '三', '每个可朗读的句子都应带有标签'],
+    ['medium', '两', '至少一半的可朗读句子'],
+  ]) {
+    assert.equal((await setMode('refresh', oldModeId, '1', amount)).code, 200);
+    assert.ok(voiceContext.text({ session }).includes(coverage));
+    assert.ok(voiceContext.text({ session }).includes('每句最多使用' + limit + '个标签'));
+  }
+  assert.equal((await setMode('refresh', oldModeId, '1', 'invalid')).code, 400);
+  assert.equal(voiceContext.text({ session }), tagContext);
   assert.match(tagContext, /从下方完整的五类候选中选择最贴切的标签/);
   assert.match(tagContext, /语气一致时可以重复使用同一标签/);
-  assert.match(tagContext, /不要为了增加使用频率、标签数量或多样性而强行添加或更换标签/);
+  assert.match(tagContext, /不要为了凑数量而虚构情绪或添加多余的句子/);
   assert.doesNotMatch(tagContext, /每五句|通常每句|绝大多数/);
   assert.match(tagContext, /语音控制标签必须放在句首、句尾（句末标点之前），或独立作为一个句子（标签后使用句末标点，无需另起一行）/);
   assert.match(tagContext, /禁止将语音控制标签插入句子中间/);

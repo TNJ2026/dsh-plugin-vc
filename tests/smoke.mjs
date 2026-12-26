@@ -309,14 +309,14 @@ for (const text of ['你好。', '这段话用于测试已移除的合成服务�
 }
 
 // Retired local providers cannot synthesize, even through direct API calls.
-for (const provider of ['breeze-tts2', 'index-tts2', 'cosyvoice', 'gpt-sovits', 'local-piper']) {
+for (const provider of ['index-tts2', 'cosyvoice', 'gpt-sovits', 'local-piper']) {
   const response = await call(speakRoute, mockReq('/dsh-tts-api/speak', JSON.stringify({
     provider, text: '这段长文本验证移除的引擎在分块前就被拒绝。'.repeat(12)
   })), mockRes());
   check(provider + ' is rejected before synthesis', response.head.code === 400, response.body);
 }
 check('retired local provider routes are absent', !routes.some(route =>
-  /^\/dsh-tts-api\/(?:breeze|index|cosy|gsv|piper|voice-pairs|discovery|services?)(?:-|$)/.test(route.path || '')));
+  /^\/dsh-tts-api\/(?:breeze(?!-(?:voices|connection|save)$)|index|cosy|gsv|piper|voice-pairs|discovery|services?)(?:-|$)/.test(route.path || '')));
 // --- chunk job creation and hard failure before playback ---
 {
   {

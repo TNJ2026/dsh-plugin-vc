@@ -4,6 +4,11 @@
      publish workflow 会自动抽取对应版本小节作为 GitHub Release 说明（extract step）。
      格式约定：每个版本一个 `## vX.Y.Z — YYYY-MM-DD` 小节，新版本在上；小节之间空一行。 -->
 
+## 未发布
+
+- 恢复 Breeze TTS 2 朗读，可输入本机或局域网 IPv4 地址和端口，测试通过后保存，支持保存试听音色并在「声音克隆」中重新选用。
+- 朗读服务按平台、本地分组。实时对话新增标签开关及少、中等、较多三档用量，Edge TTS 固定关闭标签。
+
 ## v0.11.5 — 2026-12-25
 
 - 语音输入新增 Fish Audio Transcribe Stream 2 实时转写，可独立于朗读服务选择。

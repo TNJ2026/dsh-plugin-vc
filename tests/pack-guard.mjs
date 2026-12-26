@@ -58,6 +58,7 @@ check('发布包不包含已移除的 RVC 文件', !has('rvc-server.py') && !has
 const required = [
   'lib/index.mjs',
   'lib/client.js',
+  'lib/breeze.mjs',
   'lib/voice-chat-asr.mjs',
   'lib/voice-tags.mjs',
   'lib/zipformer-asr.mjs',

@@ -64,7 +64,8 @@
     "@deepseek-ai/dsh-base": "0.2.0-rc.2"
   },
   "scripts": {
-    "test": "node tests/elevenlabs-contract.mjs && node tests/fish-audio-contract.mjs && node tests/fish-audio-asr-contract.mjs && node tests/minimax-contract.mjs && node tests/volcengine-contract.mjs && node tests/volcengine-asr-contract.mjs && node tests/smoke.mjs",
+    "test": "node tests/breeze-contract.mjs && node tests/elevenlabs-contract.mjs && node tests/fish-audio-contract.mjs && node tests/fish-audio-asr-contract.mjs && node tests/minimax-contract.mjs && node tests/volcengine-contract.mjs && node tests/volcengine-asr-contract.mjs && node tests/smoke.mjs",
+    "test:breeze": "node tests/breeze-contract.mjs",
     "test:i18n": "node tests/i18n-keys.mjs",
     "test:client": "node tests/client-load.mjs",
     "test:archive": "node tests/archive-guard.mjs",

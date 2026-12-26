@@ -37,8 +37,17 @@ The package identifier is `@tnj2026/dsh-plugin-vc`.
 | Fish Audio | API key or `FISH_API_KEY` | Use the service default, an account voice, or a public voice |
 | MiniMax | API key or `MINIMAX_API_KEY` | Choose a system or account voice, or enter a voice ID |
 | Volcengine Ark | API key or `ARK_API_KEY` | Use Seed-Audio 1.5 for narration, voice descriptions, or audio-prompt previews |
+| Breeze TTS 2 (local or LAN) | Enter the IPv4 address and port, then select **Test and save** | Design a voice from a description or clone one from a WAV file and transcript |
 
 Select a provider under **Voice Output**. For a provider that requires an API key, enter it and choose **Verify and save**, or set the listed variable in the DSH host environment. Use the voice test to preview your selection. Verification for some providers and voice previews may count toward account usage.
+
+The **Platform** group lists Edge TTS, ElevenLabs, Fish Audio, MiniMax and Volcengine Ark. The **Local** group lists Breeze TTS 2.
+
+### Save and reuse a Breeze TTS 2 voice
+
+1. Select Breeze TTS 2, enter the IPv4 address and port of your local or LAN server, then select **Test and save**.
+2. Under **Voice design**, describe the voice and preview a short sentence in the voice test above. Enter a name and select **Save voice**.
+3. The plugin saves the preview recording and transcript locally in `data/breeze-voices/`, switches to **Voice cloning** and selects the saved voice. Select it again later from the reference voice list. Use the optional style field to adjust tone and pace.
 
 ## Have a voice conversation
 
@@ -52,9 +61,21 @@ Choose a **Voice Input** provider. With an empty composer and no task running, s
 
 Use the cancel control to stop listening. Switching chats or moving the page to the background also stops microphone capture.
 
+### Live conversation tags
+
+Under **Tone and emotion tags**, browse the tag list or turn off **Include tags in live replies**. Tags are enabled by default for all providers except Edge TTS, which keeps them off. Changes to **Tag usage** apply to the current conversation.
+
+| Level | Guidance sent to the model | Limit per sentence |
+|---|---|---|
+| Few | Focus on the most expressive sentence | 1 |
+| Medium (default) | Tag the first spoken sentence and at least half of all spoken sentences | 2 |
+| More | Tag every spoken sentence | 3 |
+
+Actual tag frequency depends on the chat model. How the tags sound depends on the speech service and voice.
+
 ## Data and privacy
 
-- All five speech output providers receive the text they synthesize. ElevenLabs and Doubao ASR receive microphone audio for transcription. Zipformer2 processes microphone audio locally on the DSH host.
+- Breeze TTS 2 sends text and any selected reference audio and transcript to the saved local or LAN server. Online speech providers receive the text they synthesize. ElevenLabs and Doubao ASR receive microphone audio for transcription. Zipformer2 processes microphone audio locally on the DSH host.
 - Verified API keys are stored on the DSH host. Browser settings retain preferences such as provider, voice, and auto-read.
 - Synthesized audio is cached locally. Open the data folder or clear generated audio from the settings panel.
 

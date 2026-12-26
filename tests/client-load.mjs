@@ -94,13 +94,18 @@ globalThis.localStorage = {
 };
 
 // ---- load the bundle ----
+const primitives = {};
 let failed = false;
 const clientSrc = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'client.js'), 'utf8');
 try {
   globalThis.window.__ModuleLoader__ = {
     load({ id, factory }) {
       // run factory with a require that returns our react shim
-      const require_ = name => { if (name === 'react') return react; throw new Error('unknown require: ' + name); };
+      const require_ = name => {
+        if (name === 'react') return react;
+        if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return primitives;
+        throw new Error('unknown require: ' + name);
+      };
       const mod = factory(require_);
       if (!mod || !mod.apply) throw new Error('factory did not export apply');
       if (!Array.isArray(mod.inject) || !mod.inject.includes('slots'))
@@ -176,8 +181,8 @@ try {
       s2.autoRead && s2.voice === 'zh-CN-YunyangNeural' && s2.provider === 'edge-tts' && s2.prosody.baseRate === 10);
     check('legacy raw Markdown preference is ignored and code blocks are still skipped',
       !('rawMarkdown' in s2) && globalThis.window.__dshTtsPlainText('Before\n```\ncode\n```\nAfter') === 'Before After');
-    check('loading removes saved Breeze configuration from browser storage',
-      !Object.hasOwn(JSON.parse(memStore.get('dsh-tts-settings')), 'breeze'));
+    check('loading removes legacy Breeze addresses and reference paths',
+      Object.keys(JSON.parse(memStore.get('dsh-tts-settings')).breeze).sort().join() === 'instruction,mode,reference,style');
     S2.save();
     try {
       const persisted = JSON.parse(memStore.get('dsh-tts-settings'));
@@ -185,7 +190,7 @@ try {
         ['notify', 'showScrollFollow', 'showReadingOverlay', 'preprocess', 'rvc', 'rvcAutoFallback'].every(
           key => !(key in s2) && !(key in persisted)));
       check('the built-in cleanup ignores any saved custom regex', globalThis.window.__dshTtsPlainText('Before') === 'Before');
-      check('save() drops obsolete Breeze settings', !('breeze' in persisted));
+      check('save() drops obsolete Breeze settings', !('baseUrl' in persisted.breeze) && !('voice' in persisted.breeze));
       check('save() keeps UI prefs in localStorage', !('rawMarkdown' in persisted) &&
         persisted.prosody.baseRate === 10);
     } catch (e) {
@@ -215,7 +220,7 @@ try {
     fnS(globalThis.window, globalThis.navigator, globalThis.document, globalThis.Audio);
     check('ElevenLabs defaults to George for an unfinished manual voice setting', globalThis.window.__dshTtsSettings.get().elevenlabs.voice === 'JBFqnCBsd6RMkjVDRZzb');
     check('existing ElevenLabs settings default to normal synthesis speed', globalThis.window.__dshTtsSettings.get().elevenlabs.speed === 1);
-    for (const provider of ['breeze-tts2', 'index-tts2', 'cosyvoice', 'gpt-sovits', 'local-piper']) {
+    for (const provider of ['index-tts2', 'cosyvoice', 'gpt-sovits', 'local-piper']) {
       memStore.set('dsh-tts-settings', JSON.stringify({ provider, prosody: { baseRate: 10 } }));
       fnS(globalThis.window, globalThis.navigator, globalThis.document, globalThis.Audio);
       const settings = globalThis.window.__dshTtsSettings.get();
@@ -359,14 +364,14 @@ if (!failed) {
         finally { Object.assign(react, orig); }
       };
       const node = renderSettings();
-      const [pageTitle, voiceTest, voiceInput, voiceOutput, maintenance] = node.children.filter(Boolean);
+      const [pageTitle, voiceTest, voiceInput, voiceOutput, voiceTags, maintenance] = node.children.filter(Boolean);
       check('settings use a single localized title and separate cards for preview, input, output and maintenance',
         pageTitle?.type === 'h1' && allText(pageTitle) === '语音对话' &&
         voiceTest?.props['aria-label'] === '语音测试' &&
         voiceInput?.props['aria-label'] === '实时对话' &&
         voiceOutput?.props['aria-label'] === '语音输出' &&
         maintenance?.props['aria-label'] === '数据与缓存' &&
-        [voiceTest, voiceInput, voiceOutput, maintenance].every(
+        [voiceTest, voiceInput, voiceOutput, voiceTags, maintenance].every(
           group => group?.children[1]?.props.className === 'dsh-tts-settings-card') &&
         voiceTest?.children[1]?.children[0]?.children[0]?.props.className === 'dsh-tts-preview-bar' &&
         maintenance?.children[1]?.children.filter(Boolean).length === 2);
@@ -530,14 +535,17 @@ if (!failed) {
           allText(node).includes('朗读服务') &&
           allText(node).includes('调节 Edge TTS 的合成声音。'));
         const edgeReference = tagReference(node);
+        check('Voice tags have a dedicated settings card', voiceTags.props['aria-label'] === '语气与情绪标签' &&
+          tagReference(voiceTags) === edgeReference && !tagReference(voiceOutput));
         check('Edge shows the tag reference without automatic tag usage', edgeReference?.props.supportsTags === false);
         const inputProvider = findControl(node, props => props?.label === '语音输入' && props.options);
         inputProvider.onChange('zipformer2');
         check('voice input changes report the correct save scope',
           allText(renderSettings()).includes('已自动保存：语音识别服务'));
         inputProvider.onChange('elevenlabs');
-        check('Breeze is absent from selectable providers',
-          !providerControl.options.some(([id]) => id === 'breeze-tts2'));
+        check('Speech output groups local and platform services under menu labels',
+          providerControl.options.map(([id, label]) => id === '__sep' ? label : id).join('|') ===
+            '平台|edge-tts|elevenlabs|fish-audio|minimax|volcengine|本地|breeze-tts2');
         check('Cloud TTS is absent from selectable providers',
           !providerControl.options.some(([id]) => id === 'google-cloud-tts'));
         check('default voice test uses the new plain sentence in Edge', previewInput(node)?.value === plainSample);
@@ -560,6 +568,15 @@ if (!failed) {
           };
           const toggle = tree => findControl(tree, props => typeof props?.['aria-expanded'] === 'boolean');
           const collapsed = renderTagPanel();
+          const tagSwitch = panel => findControl(panel, props => props?.label === '实时对话输出标签');
+          const amount = panel => findControl(panel, props => props?.label === '标签用量');
+          check('Live tags default to medium and Edge is locked off',
+            tagSwitch(collapsed).checked && amount(collapsed).value === 'medium' &&
+            tagSwitch(renderTagPanel(undefined, edgeReference.props)).disabled);
+          tagSwitch(collapsed).onChange(false);
+          check('Disabling live tags hides the amount and persists', !amount(renderTagPanel()) &&
+            JSON.parse(memStore.get('dsh-tts-settings')).liveTags === false);
+          tagSwitch(renderTagPanel()).onChange(true);
           check('tag reference starts collapsed', toggle(collapsed)?.['aria-expanded'] === false);
           toggle(collapsed).onClick();
           const effects = [];
@@ -580,7 +597,7 @@ if (!failed) {
             const lang = document.documentElement.lang;
             try {
               document.documentElement.lang = 'en';
-              check('tag reference follows DSH locale', allText(renderTagPanel()).includes('Tone and emotion tags') && allText(renderTagPanel()).includes('Bright, cheerful delivery.'));
+              check('tag reference follows DSH locale', allText(renderSettings()).includes('Tone and emotion tags') && allText(renderTagPanel()).includes('Bright, cheerful delivery.'));
             } finally { document.documentElement.lang = lang; }
             toggle(expanded).onClick();
             check('collapsing the reference hides the full list', !allText(renderTagPanel()).includes('[happy]'));
@@ -608,9 +625,9 @@ if (!failed) {
         const modelControl = findControl(elevenLabsSettings, props => props?.options?.some(([id]) => id === 'eleven_v4'));
         modelControl.onChange('eleven_flash_v2_5');
         check('switching to Eleven Flash uses the untagged default', previewInput(renderSettings())?.value === plainSample);
-        check('Eleven Flash shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
+        check('Eleven Flash enables live reply tags', tagReference(renderSettings())?.props.supportsTags === true);
         modelControl.onChange('eleven_multilingual_v2');
-        check('Eleven Multilingual shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
+        check('Eleven Multilingual enables live reply tags', tagReference(renderSettings())?.props.supportsTags === true);
         previewInput(renderSettings()).onChange({ target: { value: '自定义试听内容' } });
         modelControl.onChange('eleven_v4');
         check('changing models preserves and remembers the custom voice test',
@@ -793,7 +810,7 @@ if (!failed) {
           check('Fish Audio restores the low-latency preference on S3 Pro', fishLowLatency()?.checked === true);
 
           providerControl.onChange('minimax');
-          check('MiniMax shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
+          check('MiniMax enables live reply tags', tagReference(renderSettings())?.props.supportsTags === true);
           const minimaxCatalog = '/dsh-tts-api/minimax-voices';
           const minimaxKey = 'synthetic-minimax-key';
           const minimaxVoice = 'Chinese (Mandarin)_Reliable_Executive';
@@ -917,8 +934,105 @@ if (!failed) {
             window.webkitAudioContext = previousWebkitAudioContext;
           }
 
+          providerControl.onChange('breeze-tts2');
+          const sampleAudio = { async play() {}, pause() {}, load() {}, removeAttribute() {} };
+          setAudio(sampleAudio);
+          let breezeRequest, breezeConnection;
+          globalThis.fetch = async (url, options) => {
+            if (url === '/dsh-tts-api/breeze-voices') return Response.json({ host: '127.0.0.1', port: 7860, online: true, voices: ['示例'] });
+            if (url === '/dsh-tts-api/breeze-connection') {
+              breezeConnection = JSON.parse(options.body);
+              if (breezeConnection.port === '0') return Response.json({ i18n: { code: 'host.breezeEndpoint' } }, { status: 400 });
+              return Response.json({ ...breezeConnection, online: true });
+            }
+            if (url === '/dsh-tts-api/speak') {
+              breezeRequest = JSON.parse(options.body);
+              return Response.json({ url: '/dsh-tts-audio/breeze-test', breezeToken: 'sample' });
+            }
+            if (url === '/dsh-tts-api/breeze-save') {
+              const body = JSON.parse(options.body);
+              if (body.token === 'sample' && body.name === '温柔') return Response.json({ voices: ['示例', '温柔'] });
+            }
+            throw new Error('Unexpected Breeze request');
+          };
+          const breezeEffects = [];
+          const breezeDesign = renderSettings(breezeEffects);
+          const cleanupBreeze = breezeEffects.find(fn => fn.toString().includes('/dsh-tts-api/breeze-voices'))();
+          await new Promise(resolve => setImmediate(resolve));
+          check('Breeze enables live reply tags with a plain preview', tagReference(breezeDesign)?.props.supportsTags === true &&
+            tagReference(breezeDesign)?.props.taggedPreview === false);
+          check('Breeze design and cloning have distinct controls and local service health',
+            allText(renderSettings()).includes('已连接') && !findControl(breezeDesign, props => props?.label === '参考音色'));
+          const breezeField = name => findControl(renderSettings(), props => props?.['aria-label'] === name);
+          function voiceNameInput(tree) {
+            if (tree?.props?.['aria-label'] === '音色名称') return tree;
+            for (const child of tree?.children || []) {
+              const found = voiceNameInput(child);
+              if (found) return found;
+            }
+          }
+          const nameField = voiceNameInput(breezeDesign);
+          check('Breeze uses a growing description and keeps refresh in cloning only',
+            breezeField('声音描述').minRows === 2 && !allText(breezeDesign).includes('刷新音色'));
+          primitives.Input = 'input';
+          react.useState = h.useState;
+          try {
+            const [empty, filled] = ['', '温柔'].map(value => nameField.type({ ...nameField.props, value }));
+            check('Breeze keeps the native input mounted across empty edits',
+              empty.type === filled.type && empty.children[0]?.type === 'input' && filled.children[0]?.type === 'input');
+          } finally {
+            delete primitives.Input;
+            Object.assign(react, orig);
+          }
+          check('Breeze displays the host address and port', breezeField('服务地址').value === '127.0.0.1' && breezeField('端口').value === '7860');
+          breezeField('服务地址').onChange('192.168.31.18');
+          breezeField('端口').onChange('0');
+          await breezeField('测试并保存').onClick();
+          check('failed Breeze validation shows the reason and keeps the active host visible',
+            allText(renderSettings()).includes('局域网 IPv4') && allText(renderSettings()).includes('127.0.0.1:7860'));
+          breezeField('端口').onChange('8786');
+          await breezeField('测试并保存').onClick();
+          check('Breeze verifies and saves both fields on the host only',
+            breezeConnection.host === '192.168.31.18' && breezeConnection.port === '8786' &&
+            allText(renderSettings()).includes('192.168.31.18:8786') &&
+            !memStore.get('dsh-tts-settings').includes('192.168.31.18'));
+          findControl(renderSettings(), props => props?.['aria-label'] === '声音描述').onChange('温柔清晰');
+          findControl(renderSettings(), props => props?.title === '试听' && props?.onClick).onClick();
+          await new Promise(resolve => setImmediate(resolve));
+          check('Breeze design preview sends only the selected local voice settings',
+            breezeRequest?.provider === 'breeze-tts2' && breezeRequest.custom.mode === 'design' &&
+            breezeRequest.custom.instruction === '温柔清晰' && !breezeRequest.custom.baseUrl);
+          breezeField('音色名称').onChange('温柔');
+          sampleAudio.onended?.();
+          check('Breeze enables saving after a design preview', !breezeField('保存音色').disabled);
+          await breezeField('保存音色').onClick();
+          const savedVoice = JSON.parse(memStore.get('dsh-tts-settings')).breeze;
+          check('Breeze selects the saved reference', savedVoice.mode === 'clone' && savedVoice.reference === '温柔');
+          findControl(renderSettings(), props => props?.label === '参考音色').onChange('');
+          const voiceTab = mode => findControl(renderSettings(), props => props?.role === 'tab' && props.id === 'breeze-tab-' + mode);
+          check('Cloning places refresh alongside the reference', allText(renderSettings()).includes('刷新音色'));
+          check('Saving activates the cloning tab', voiceTab('clone')['aria-selected'] && !breezeField('声音描述'));
+          voiceTab('design').onClick();
+          check('Design restores the description and hides the reference', voiceTab('design')['aria-selected'] &&
+            breezeField('声音描述').value === '温柔清晰' && !findControl(renderSettings(), props => props?.label === '参考音色'));
+          voiceTab('clone').onClick();
+          const breezeReference = findControl(renderSettings(), props => props?.label === '参考音色');
+          check('Breeze cloning requires a reference and lists the available pairs',
+            breezeReference.options.some(([id]) => id === '示例') &&
+            allText(renderSettings()).includes('参考音色'));
+          breezeReference.onChange('示例');
+          findControl(renderSettings(), props => props?.title === '试听' && props?.onClick).onClick();
+          await new Promise(resolve => setImmediate(resolve));
+          sampleAudio.onended?.();
+          const breezePrefs = JSON.parse(memStore.get('dsh-tts-settings'));
+          check('Breeze clone selection persists and is sent to the synthesis route',
+            breezePrefs.provider === 'breeze-tts2' && breezePrefs.breeze.reference === '示例' &&
+            breezeRequest?.custom.mode === 'clone' && breezeRequest.custom.reference === '示例' &&
+            breezeRequest.custom.instruction === '' && breezePrefs.breeze.instruction === '温柔清晰');
+          cleanupBreeze();
+          setAudio(null);
           providerControl.onChange('volcengine');
-          check('Volcengine shows the reference without automatic tag usage', tagReference(renderSettings())?.props.supportsTags === false);
+          check('Volcengine enables live reply tags', tagReference(renderSettings())?.props.supportsTags === true);
           const volcengineEndpoint = '/dsh-tts-api/volcengine-key';
           const volcengineKey = 'synthetic-volcengine-key';
           let volcengineVerified = false;
@@ -1345,6 +1459,7 @@ if (!failed) {
   const asrCalls = [];
   const modeCalls = [];
   const modeTags = [];
+  const modeAmounts = [];
   let processor;
   let released = false;
   let trajectory = { partial: null, eventNodes: [] };
@@ -1401,6 +1516,7 @@ if (!failed) {
         const query = new URL(url, 'http://localhost').searchParams;
         modeCalls.push(query.get('action'));
         modeTags.push(query.get('audioTags'));
+        modeAmounts.push(query.get('tagAmount'));
         return Response.json({ ok: query.get('session') === 'voice-chat-test' });
       }
       if (url.includes('/voice-chat/asr')) {
@@ -1639,14 +1755,41 @@ if (!failed) {
       modeTags.at(-1) === '0');
     voiceInput.props.onChange('elevenlabs');
     const output = findSettingsControl(settingsNode, props => props?.options?.some(([id]) => id === 'edge-tts'));
-    output.props.onChange('fish-audio');
     try {
-      voiceButton(render()).props.onClick();
-      await flush();
-      check('starting a Fish Audio voice conversation publishes common audio tag support',
-        modeCalls.at(-1) === 'start' && modeTags.at(-1) === '1');
-      voiceButton(render()).props.onClick();
-      await flush();
+      for (const [provider, expected] of [['fish-audio', '1'], ['breeze-tts2', '1'], ['minimax', '1'], ['volcengine', '1'], ['edge-tts', '0']]) {
+        output.props.onChange(provider);
+        const before = modeCalls.length;
+        voiceButton(render()).props.onClick();
+        await flush();
+        check(provider + ' publishes the correct live tag mode',
+          modeCalls.length > before && modeCalls.at(-1) === 'start' && modeTags.at(-1) === expected);
+        if (provider === 'breeze-tts2') {
+          const panel = findSettingsControl(settingsNode, props => props?.taggedPreview !== undefined);
+          const hooks = makeHookCtx();
+          const prev = { ...react };
+          let controls;
+          try {
+            Object.assign(react, hooks);
+            controls = panel.type({ ...panel.props, provider, supportsTags: true });
+          } finally { Object.assign(react, prev); }
+          const amount = findSettingsControl(controls, props => props?.label === '标签用量');
+          const toggle = findSettingsControl(controls, props => props?.label === '实时对话输出标签');
+          for (const level of ['low', 'high', 'medium']) {
+            amount.props.onChange(level);
+            await flush();
+            check('Live tag amount refreshes: ' + level, modeCalls.at(-1) === 'refresh' &&
+              modeAmounts.at(-1) === level && JSON.parse(memStore.get('dsh-tts-settings')).tagAmount === level);
+          }
+          toggle.props.onChange(false);
+          await flush();
+          check('Live tag switch suppresses tags immediately', modeTags.at(-1) === '0' && !modeAmounts.at(-1));
+          toggle.props.onChange(true);
+          await flush();
+          check('Live tags resume with the saved amount', modeTags.at(-1) === '1' && modeAmounts.at(-1) === 'medium');
+        }
+        voiceButton(render()).props.onClick();
+        await flush();
+      }
     } finally {
       output.props.onChange(output.props.value);
     }
