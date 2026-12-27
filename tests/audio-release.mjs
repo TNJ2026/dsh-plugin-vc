@@ -230,11 +230,11 @@ check(
 // Run the real fallback loop. Only the media element and events are simulated.
 const { shared, playChunksAudio, togglePause, stopSpeaking } = window.playerTest;
 const managed = shared.audioEl = makeEl('audio');
-const startRead = urls => {
+const startRead = (urls, onError) => {
   stopSpeaking();
   shared.speaking = true;
   shared.rate = 1.25;
-  return playChunksAudio('mock', urls, urls.length, shared.speakToken);
+  return playChunksAudio('mock', urls, urls.length, shared.speakToken, onError);
 };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const finishRead = async promise => {
@@ -259,6 +259,33 @@ await finishRead(oldRead);
 check('late cancellation preserves new read handlers', typeof managed.onended === 'function' && typeof managed.onerror === 'function');
 managed.onended?.();
 await finishRead(freshRead);
+
+// Switch to a single URL before the previous cancellation poll runs.
+const stoppedRead = startRead(['old']);
+stopSpeaking();
+shared.speaking = true;
+managed.src = 'single';
+await managed.play();
+togglePause();
+check('immediate pause after switching targets the single URL',
+  shared.paused && managed.calls.at(-1) === 'pause' && !shared.spareAudioEl);
+await finishRead(stoppedRead);
+togglePause();
+check('late cleanup leaves the single URL resumable', managed.src === 'single' && managed.calls.at(-1) === 'play');
+
+const originalPlay = managed.play;
+const failures = [];
+try {
+  managed.play = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+  for (let read = 1; read <= 2; read++) {
+    const blocked = startRead(['one', 'two', 'three'], message => failures.push(message));
+    shared.spareAudioEl.play = managed.play;
+    await finishRead(blocked);
+    check('blocked autoplay reports one error for read ' + read, failures.length === read && !!failures.at(-1));
+  }
+} finally {
+  managed.play = originalPlay;
+}
 
 const pausedRead = startRead(['one', 'two', 'three']);
 const second = shared.spareAudioEl;
