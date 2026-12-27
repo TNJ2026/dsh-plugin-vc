@@ -27,13 +27,14 @@
 1. 打开一个终端（PowerShell 或命令提示符），执行：
 
    ```sh
-   dsh plugin --profile web add "github:TNJ2026/dsh-plugin-vc#main"
+   dsh plugin --profile web add "https://github.com/TNJ2026/dsh-plugin-vc/releases/latest/download/dsh-plugin-vc.tgz"
    ```
 
 2. **完全关闭再重新启动 `dsh web`**（不是刷新页面）。
 3. 验证成功：打开网页 → 侧边栏 **设置**，在左侧导航里出现「**语音对话**」（新版 dsh）；
    老版本则在 **设置 → 插件 → 语音对话**。
 
+> 如果同一配置中已有旧 npm 或 Git 分支安装，先移除旧副本，再添加上面的固定 Release 地址；无需清空插件数据目录。稳定版不再发布到 npm，市场升级提醒还取决于目录是否已切换到 Release 来源。
 > 想开发/本地安装：`dsh plugin --profile web add "file:<本仓库绝对路径>"`
 > （Windows 下是复制安装，改代码后要把 `lib/` 再复制进 profile 副本并重启，详见 README「开发」）。
 

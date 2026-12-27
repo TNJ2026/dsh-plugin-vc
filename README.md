@@ -75,7 +75,7 @@ Actual tag frequency depends on the chat model. How the tags sound depends on th
 
 ## Data and privacy
 
-- Breeze TTS 2 sends text and any selected reference audio and transcript to the saved local or LAN server. Online speech providers receive the text they synthesize. ElevenLabs and Doubao ASR receive microphone audio for transcription. Zipformer2 processes microphone audio locally on the DSH host.
+- Breeze TTS 2 sends text and any selected reference audio and transcript to the saved local or LAN server. Online speech providers receive the text they synthesize. Independently of the selected speech output provider, ElevenLabs, Fish Audio and Doubao ASR receive microphone audio for transcription when selected as the voice input provider. Zipformer2 processes microphone audio locally on the DSH host.
 - Verified API keys are stored on the DSH host. Browser settings retain preferences such as provider, voice, and auto-read.
 - Synthesized audio is cached locally. Open the data folder or clear generated audio from the settings panel.
 
