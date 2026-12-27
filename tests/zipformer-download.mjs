@@ -30,7 +30,12 @@ const signal = new AbortController().signal;
 
 try {
   writeFileSync(file + '.part', data.subarray(0, 1000));
-  await __test.ensureModelFile(dir, spec, signal);
+  await Promise.all([
+    __test.ensureModelFile(dir, spec, signal),
+    __test.ensureModelFile(dir, spec, signal),
+  ]);
+  check('concurrent resumptions share one download', requests.length === 1, JSON.stringify(requests));
+  check('the download lock is released', !existsSync(file + '.lock'));
   check('an interrupted download resumes with a Range request', requests[0] === 'bytes=1000-', JSON.stringify(requests));
   check('the resumed file matches the expected bytes', readFileSync(file).equals(data));
   check('the temp file is gone after success', !existsSync(file + '.part'));
@@ -47,6 +52,20 @@ try {
   try { await __test.ensureModelFile(dir, spec, signal); } catch { threw = true; }
   check('a corrupt download is rejected', threw && !existsSync(file));
   check('a complete but corrupt temp file is removed', !existsSync(file + '.part'));
+
+  // Change the on-disk prefix after the Range offset was determined.
+  // The response itself remains valid.
+  body = data;
+  writeFileSync(file + '.part', data.subarray(0, 1000));
+  const download = globalThis.fetch;
+  globalThis.fetch = (...args) => {
+    writeFileSync(file + '.part', Buffer.alloc(1000));
+    return download(...args);
+  };
+  threw = false;
+  try { await __test.ensureModelFile(dir, spec, signal); } catch { threw = true; }
+  check('corrupt resumed prefix prevents publication', threw && !existsSync(file) && !existsSync(file + '.verified'));
+  globalThis.fetch = download;
 
   const stale = path.join(dir, 'model.onnx.0f8fad5b-d9cb-469f-a165-70867728950e.part');
   writeFileSync(stale, 'old');

@@ -4,11 +4,9 @@
 //
 // The unlock path is exercised for REAL: client.js is loaded into a mocked
 // browser env, its autoplay-unlock effect is executed, a user gesture is
-// simulated, and the fake AudioContext records resume()/suspend(). The three
-// natural-end paths (chunked finish(), <audio> onended, chunk-fallback
-// finally) need a live Host to reach, so they are asserted structurally
-// against the shipped source — cheap insurance that nobody deletes the
-// release calls again.
+// simulated, and the fake AudioContext records resume()/suspend().
+// Exercise fallback playback with controlled media events and promises.
+// Web Audio finish and single URL release still use structural checks.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -55,6 +53,8 @@ const createdEls = [];
 function makeEl(tag) {
   const el = {
     tagName: String(tag).toUpperCase(),
+    get src() { return this.attrs.src; },
+    set src(value) { this.attrs.src = value; },
     style: {},
     dataset: {},
     attrs: {},
@@ -172,7 +172,9 @@ globalThis.window.__ModuleLoader__ = {
 
 let loaded = false;
 try {
-  const fn = new Function('window', 'navigator', 'document', 'Audio', clientSrc + '\n;return window.__ModuleLoader__;');
+  const instrumented = clientSrc.replace('async function playChunksAudio(',
+    'window.playerTest = { shared, playChunksAudio, togglePause, stopSpeaking }; async function playChunksAudio(');
+  const fn = new Function('window', 'navigator', 'document', 'Audio', instrumented + '\n;return window.__ModuleLoader__;');
   fn(globalThis.window, globalThis.navigator, globalThis.document, globalThis.Audio);
   loaded = true;
 } catch (e) {
@@ -225,12 +227,58 @@ check(
   `${(onendedBlock.match(/releaseAudioEl\(\);/g) || []).length} call(s)`,
 );
 
-const fallbackFinally = src.slice(src.indexOf('const chainAlive = token === shared.speakToken'), src.indexOf('const chainAlive = token === shared.speakToken') + 700);
-check(
-  'chunk-fallback finally releases the last-played element (cur)',
-  /if \(chainAlive\) \{[\s\S]{0,300}cur\.removeAttribute\("src"\)/.test(fallbackFinally),
-  fallbackFinally.includes('cur.removeAttribute("src")') ? 'present' : 'MISSING',
-);
+// Run the real fallback loop. Only the media element and events are simulated.
+const { shared, playChunksAudio, togglePause, stopSpeaking } = window.playerTest;
+const managed = shared.audioEl = makeEl('audio');
+const startRead = urls => {
+  stopSpeaking();
+  shared.speaking = true;
+  shared.rate = 1.25;
+  return playChunksAudio('mock', urls, urls.length, shared.speakToken);
+};
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const finishRead = async promise => {
+  const ended = await Promise.race([promise.then(() => true), new Promise(r => setTimeout(r, 400, false))]);
+  check('fallback read finishes without hanging', ended);
+  if (!ended) stopSpeaking();
+};
+for (const count of [2, 3]) {
+  const read = startRead(['first', 'second', 'third'].slice(0, count));
+  const spare = shared.spareAudioEl;
+  for (let i = 0; i < count; i++) {
+    (i % 2 ? spare : managed).onended?.();
+    await tick();
+  }
+  await finishRead(read);
+  check(count + ' chunks release both elements', !managed.src && !spare.src && !spare.parentNode && !shared.spareAudioEl);
+}
+
+const oldRead = startRead(['old']);
+const freshRead = startRead(['fresh']);
+await finishRead(oldRead);
+check('late cancellation preserves new read handlers', typeof managed.onended === 'function' && typeof managed.onerror === 'function');
+managed.onended?.();
+await finishRead(freshRead);
+
+const pausedRead = startRead(['one', 'two', 'three']);
+const second = shared.spareAudioEl;
+let rejectPlay;
+let attempts = 0;
+second.play = () => ++attempts === 1 ? new Promise((_, reject) => { rejectPlay = reject; }) : Promise.resolve();
+second.pause = () => rejectPlay(new DOMException('paused', 'AbortError'));
+managed.onended();
+await tick();
+togglePause();
+await tick();
+check('pause during loading keeps the second chunk', shared.paused && shared.readingIndex === 2);
+togglePause();
+await tick();
+check('resume retries the same element', attempts === 2 && shared.readingIndex === 2);
+second.onended?.();
+await tick();
+check('only ended advances to the third chunk', shared.readingIndex === 3);
+managed.onended?.();
+await finishRead(pausedRead);
 
 check(
   'idle suspend never fires under an active read or live chain',

@@ -1174,12 +1174,19 @@ if (!failed) {
     // callbacks; stop hard-aborts decode via load(); chunk queue is indexed
     // (no push-on-resolve reorder).
     const seqBump = /shared\.playSeq = \(shared\.playSeq \|\| 0\) \+ 1/.test(src);
-    const seqGuard = (src.match(/shared\.playSeq === mySeq/g) || []).length >= 4;
+    const webAudio = src.slice(src.indexOf('async function playChunks('), src.indexOf('async function playChunksAudio('));
+    const fallback = src.slice(src.indexOf('async function playChunksAudio('), src.indexOf('async function speakText('));
+    const single = src.slice(src.indexOf('const releaseAudioEl ='), src.indexOf('el.src = result.url'));
+    const webGuard = webAudio.includes('shared.playSeq !== mySeq') && webAudio.includes('if (finished || stale()) return;');
+    const fallbackGuard = fallback.includes('shared.playSeq !== mySeq') &&
+      fallback.includes('el.onended === fin') && fallback.includes('el.onerror === failed');
+    const singleGuard = ['onended', 'onerror'].every(event =>
+      single.split('el.' + event + ' = () => {')[1]?.trimStart().startsWith('if (shared.playSeq !== mySeq) return;'));
     const loadAbort = /el\.load\(\);/.test(src);
     const indexedQ = /const queue = new Array\(total\)/.test(src) && /queue\[want\] = r\.url/.test(src) && /queue\[cursor\]/.test(src);
     const noPush = !/queue\.push\(r\.url\)/.test(src);
-    check('playback generation guards callbacks (no overlap)', seqBump && seqGuard,
-      `bump=${seqBump} guards=${(src.match(/shared\.playSeq === mySeq/g) || []).length}`);
+    check('playback generation guards callbacks (no overlap)', seqBump && webGuard && fallbackGuard && singleGuard,
+      `bump=${seqBump} webAudio=${webGuard} fallback=${fallbackGuard} single=${singleGuard}`);
     check('stop aborts decode via load()', loadAbort);
     check('chunk queue indexed by chunk idx (no reorder)', indexedQ && noPush,
       `indexed=${indexedQ} noPush=${noPush}`);
