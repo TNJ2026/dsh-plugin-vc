@@ -70,12 +70,13 @@
     "test:client": "node tests/client-load.mjs",
     "test:archive": "node tests/archive-guard.mjs",
     "test:voices": "node tests/voices-dir.mjs",
+    "test:zipformer": "node tests/zipformer-download.mjs",
     "pack:release": "node tools/pack-release.mjs",
     "test:pack": "node tests/pack-guard.mjs",
     "test:privacy": "node tests/privacy-guard.mjs",
     "test:slots": "node tests/bundle-slot.mjs",
     "test:audio": "node tests/audio-release.mjs",
-    "test:all": "npm test && node tests/i18n-keys.mjs && node tests/client-load.mjs && node tests/archive-guard.mjs && node tests/voices-dir.mjs && node tests/pack-guard.mjs && node tests/privacy-guard.mjs && node tests/bundle-slot.mjs && node tests/audio-release.mjs"
+    "test:all": "npm test && node tests/i18n-keys.mjs && node tests/client-load.mjs && node tests/archive-guard.mjs && node tests/voices-dir.mjs && node tests/zipformer-download.mjs && node tests/pack-guard.mjs && node tests/privacy-guard.mjs && node tests/bundle-slot.mjs && node tests/audio-release.mjs"
   },
   "repository": {
     "type": "git",

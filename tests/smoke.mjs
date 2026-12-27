@@ -247,6 +247,40 @@ for (const text of ['你好。', '这段长文本验证已移除的提供者在�
 check('the diagnostics route is absent',
   !routes.some(route => route.path === '/dsh-tts-api/diagnose'));
 
+// --- Edge worker concurrency cap ---
+// Many simultaneous syntheses must queue instead of starting a process each;
+// a request aborted while queued must leave the queue without running.
+{
+  const { createSlots } = plugin.__test || {};
+  check('__test.createSlots hook exposed', typeof createSlots === 'function');
+  if (typeof createSlots === 'function') {
+    const run = createSlots(3);
+    let active = 0;
+    let peak = 0;
+    let started = 0;
+    const task = () => new Promise((resolve) => {
+      started++;
+      active++;
+      peak = Math.max(peak, active);
+      setTimeout(() => { active--; resolve(); }, 10);
+    });
+    const aborted = new AbortController();
+    const all = [];
+    for (let i = 0; i < 8; i++) all.push(run(task));
+    const cancelled = run(task, aborted.signal).then(() => 'ran', () => 'aborted');
+    aborted.abort();
+    for (let i = 0; i < 4; i++) all.push(run(task));
+    await Promise.all(all);
+    check('Edge workers never exceed the concurrency cap', peak === 3, 'peak=' + peak);
+    check('every queued Edge synthesis eventually runs', started === 12, 'started=' + started);
+    check('an Edge synthesis aborted while queued never runs', (await cancelled) === 'aborted');
+    // Slots must be free again after the burst.
+    let late = 0;
+    await Promise.all([run(async () => { late++; }), run(async () => { late++; })]);
+    check('Edge worker slots are released after a burst', late === 2);
+  }
+}
+
 // --- splitText hardening (smart sentence segmentation) ---
 // URLs / emails / decimals / versions must never be split by the sentence
 // splitter ('.' inside "3.14") or by hard cuts; a tiny trailing orphan chunk

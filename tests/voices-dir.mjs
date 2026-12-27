@@ -122,6 +122,19 @@ const root = mkdtempSync(path.join(os.tmpdir(), 'dsh-vc-dirs-'));
   check('fs-open rejects a relative dir', status(relOpen) === 400, relOpen.body.toString().slice(0, 160));
   const missOpen = await call(fsOpen, mockReq('/dsh-tts-api/fs-open', JSON.stringify({ dir: path.join(base, 'nope') })));
   check('fs-open rejects a missing dir', status(missOpen) === 400, missOpen.body.toString().slice(0, 160));
+  // A missing file manager binary (headless Linux) must return an error, not
+  // crash the host with an unhandled spawn 'error' event.
+  const savedPath = process.env.PATH;
+  process.env.PATH = path.join(base, 'no-bin');
+  let noBin;
+  try {
+    noBin = await call(fsOpen, mockReq('/dsh-tts-api/fs-open', JSON.stringify({ dir: base })));
+  } finally {
+    process.env.PATH = savedPath;
+  }
+  check('fs-open reports a missing file manager instead of crashing', status(noBin) === 400, noBin.body.toString().slice(0, 160));
+  const bigOpen = await call(fsOpen, mockReq('/dsh-tts-api/fs-open', 'x'.repeat(9000)));
+  check('fs-open rejects an oversized body', status(bigOpen) === 413, bigOpen.body.toString().slice(0, 160));
 
   // Data-folder route: only the read side is exercised here (the open action
   // would spawn a file manager on the test machine).
