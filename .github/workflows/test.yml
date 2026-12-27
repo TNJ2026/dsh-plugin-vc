@@ -14,17 +14,17 @@ jobs:
         # The Edge TTS worker uses the native WebSocket (Node >= 22, see README).
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ matrix.node }}
 
       - name: Install deps
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Smoke + i18n + client-load
-        run: npm test && npm run test:i18n && npm run test:client && npm run test:slots && npm run test:audio
+        run: npm test && npm run test:i18n && npm run test:client && npm run test:slots && npm run test:audio && npm run test:zipformer
 
       - name: Published-package contents + privacy guard
         run: npm run test:pack && npm run test:privacy
