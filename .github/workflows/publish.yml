@@ -1,75 +1,35 @@
-name: publish
-
-# Stable version tag -> tested GitHub Release with a fixed archive asset.
-# The npm pack command creates the installable .tgz locally; it never publishes.
-# Keep dsh-plugin-vc.tgz identical across releases so latest/download resolves.
+name: Publish existing v0.11.7 release to npm
 on:
   push:
-    tags: ['v*']
-
+    branches: ['release/npm-sync-v0.11.7']
 permissions:
   contents: read
-
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [22, 24]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: ${{ matrix.node }}
-      - run: npm ci --no-audit --no-fund
-      - run: npm run test:all
-
   publish:
-    needs: test
+    if: github.repository == 'TNJ2026/dsh-plugin-vc'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-
-      - name: Verify stable release tag matches package version
+          registry-url: https://registry.npmjs.org
+      - name: Fetch the exact previously tested release
         run: |
-          node -e "const v=require('./package.json').version;const tag=process.env.GITHUB_REF_NAME;if(!/^v[0-9]+\\.[0-9]+\\.[0-9]+$/.test(tag)||tag!=='v'+v)throw Error('expected stable tag v'+v+', got '+tag);console.log('version ok: '+v)"
-
-      - name: Verify pack contents and privacy
-        run: npm run test:pack && npm run test:privacy
-
-      - name: Extract release notes from CHANGELOG
+          set -euo pipefail
+          curl -fL --retry 3 --max-time 120 https://github.com/TNJ2026/dsh-plugin-vc/releases/download/v0.11.7/dsh-plugin-vc.tgz -o /tmp/dsh-plugin-vc.tgz
+          echo 'a5aa910643b1eb275ead28e1968e0104266fab4b0f9df6e63cf200a441df2377  /tmp/dsh-plugin-vc.tgz' | sha256sum -c -
+          tar -xOf /tmp/dsh-plugin-vc.tgz package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0,"utf8")); if(p.name!=="@tnj2026/dsh-plugin-vc"||p.version!=="0.11.7")process.exit(1);console.log(p.name+"@"+p.version)'
+      - name: Publish exact archive using existing npm trusted publisher
         run: |
-          awk -v ver="$GITHUB_REF_NAME" '
-            $1 == "##" && $2 == ver { found=1; next }
-            /^## / && found { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "::error::CHANGELOG.md is missing $GITHUB_REF_NAME"
-            exit 1
-          fi
-          PREV=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
-          if [ -n "$PREV" ]; then
-            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' \
-              "$GITHUB_REPOSITORY" "$PREV" "$GITHUB_REF_NAME" >> release-notes.md
-          fi
-
-      - name: Build verified Release tarball
-        run: npm run pack:release -- release-artifacts
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          body_path: release-notes.md
-          files: release-artifacts/dsh-plugin-vc.tgz
-          fail_on_unmatched_files: true
-          prerelease: false
-          make_latest: true
+          set -euo pipefail
+          npm install -g npm@11 --no-audit --no-fund
+          npm --version
+          current=$(npm view @tnj2026/dsh-plugin-vc dist-tags.latest)
+          test "$current" = "0.11.1"
+          npm publish /tmp/dsh-plugin-vc.tgz --access public --tag latest --provenance --ignore-scripts
+      - name: Verify public metadata
+        run: npm view @tnj2026/dsh-plugin-vc@0.11.7 name version dist --json
