@@ -577,6 +577,25 @@ if (!failed) {
           check('Disabling live tags hides the amount and persists', !amount(renderTagPanel()) &&
             JSON.parse(memStore.get('dsh-tts-settings')).liveTags === false);
           tagSwitch(renderTagPanel()).onChange(true);
+          const amountHints = {
+            low: ['每次回复 1～2 个（含开场短句），只标注语气最明显的句子。', '1–2 tags per reply, including the opener, only on the most expressive sentences.'],
+            medium: ['大约每两个可朗读句子 1 个（含开场短句）。', 'About 1 tag every two spoken sentences, including the opener.'],
+            high: ['每个可朗读句子 1 个。', '1 tag on every spoken sentence.'],
+          };
+          const hintLang = document.documentElement.lang;
+          try {
+            for (const level of ['low', 'high', 'medium']) {
+              document.documentElement.lang = 'zh-CN';
+              amount(renderTagPanel()).onChange(level);
+              const zh = allText(renderTagPanel());
+              document.documentElement.lang = 'en';
+              const en = allText(renderTagPanel());
+              const all = Object.values(amountHints).flat();
+              const shown = text => all.filter(hint => text.includes(hint));
+              check('tag amount hint matches level in both languages: ' + level,
+                shown(zh).join('|') === amountHints[level][0] && shown(en).join('|') === amountHints[level][1]);
+            }
+          } finally { document.documentElement.lang = hintLang; }
           check('tag reference starts collapsed', toggle(collapsed)?.['aria-expanded'] === false);
           toggle(collapsed).onClick();
           const effects = [];

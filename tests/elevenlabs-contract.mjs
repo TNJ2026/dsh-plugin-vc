@@ -97,8 +97,21 @@ try {
   assert.match(tagContext, /大约每两个可朗读的句子使用一个标签（含开场短句）/);
   assert.match(tagContext, /回复以一个带语气标签的短句开头（约 10 字以内），直接回应用户的内容或情绪/);
   assert.match(tagContext, /不要每次使用相同的开场句，避免“好的”“明白了”这类空泛的应答/);
-  assert.match(tagContext, /用户只要求代码或命令，或回复以代码块开头时，可以不加开场短句/);
-  assert.match(tagContext, /一句话只用一个标签；同一句中语气明显转折时，可在句尾再加一个，每句最多两个标签/);
+  assert.match(tagContext, /例外优先：用户要求不用语音控制标签，或回复没有可朗读的普通正文（例如只有代码、命令或表格）时，不加开场短句，也不受下方数量要求约束/);
+  assert.match(tagContext, /回复以代码块开头时，不加开场短句/);
+  assert.ok(tagContext.indexOf('例外优先') < tagContext.indexOf('标签数量为'), 'exceptions precede the amount rule');
+  for (const { tag, zh, en } of LIVE_VOICE_TAG_GROUPS.flatMap(group => group.tags)) {
+    assert.doesNotMatch(zh, /后面的词|词句之间|句中/, tag + ' zh description must not imply mid-sentence placement');
+    assert.doesNotMatch(en, /next word|between words|mid-sentence/i, tag + ' en description must not imply mid-sentence placement');
+  }
+  const placementTag = name => LIVE_VOICE_TAG_GROUPS.flatMap(group => group.tags).find(({ tag }) => tag === name);
+  assert.match(placementTag('[emphasis]').zh, /句首/);
+  assert.match(placementTag('[emphasis]').en, /start of a sentence/);
+  assert.match(placementTag('[short pause]').zh, /独立成句/);
+  assert.match(placementTag('[short pause]').en, /its own sentence/);
+  assert.match(tagContext, /独立成句的停顿标签计入标签数量，但不算作可朗读的句子/);
+  assert.match(tagContext, /先按档位决定哪些句子带标签，带标签的句子通常只用一个；同一句中语气明显转折时，可在句尾再加一个，每句最多两个标签，追加的标签也计入数量/);
+  assert.doesNotMatch(tagContext, /一句话只用一个标签/);
   assert.doesNotMatch(tagContext, /只有一句时也要使用|至少一半|优先让更多句子|每句最多使用三个/);
   for (const [amount, coverage] of [
     ['low', '每次回复使用一到两个标签（含开场短句），其余只标注语气最明显的句子'],

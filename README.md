@@ -71,7 +71,7 @@ Under **Tone and emotion tags**, browse the tag list or turn off **Include tags 
 | Medium (default) | About 1 tag every two spoken sentences, including the opener |
 | More | 1 tag on every spoken sentence |
 
-Replies open with a short tagged sentence of about 10 characters that responds directly to the user, such as `[satisfied] Found the cause.` The model avoids repeating the same opener or using filler like "OK". Replies that only contain code or commands, or that start with a code block, may skip the opener. At every level a sentence gets one tag. A second tag at the end of the sentence is allowed only when the tone clearly shifts.
+Replies open with a short tagged sentence of about 10 characters that responds directly to the user, such as `[satisfied] Found the cause.` The model avoids repeating the same opener or using filler like "OK". The opener and the usage level are skipped when the user asks for no tags or the reply has no spoken text, such as code, commands or a table only. Replies that start with a code block also skip the opener. The level decides which sentences get a tag, and a chosen sentence usually gets one. A second tag at the end of the sentence is allowed only when the tone clearly shifts. Extra tags and standalone pause tags count toward the level.
 
 Actual tag frequency depends on the chat model. How the tags sound depends on the speech service and voice.
 
