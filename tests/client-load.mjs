@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { VOICE_TAG_GROUPS } from '../lib/voice-tags.mjs';
+import { LIVE_VOICE_TAG_GROUPS as VOICE_TAG_GROUPS } from '../lib/voice-tags.mjs';
 
 const results = [];
 function check(name, ok, detail) { results.push({ name, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`); }
@@ -588,7 +588,7 @@ if (!failed) {
             const cleanup = effects.find(effect => effect.toString().includes('/dsh-tts-api/voice-tags'))();
             await new Promise(resolve => setImmediate(resolve));
             const expanded = renderTagPanel();
-            check('tag reference fetches and displays all 73 tags and descriptions from the plugin',
+            check('tag reference fetches and displays all 30 tags and descriptions from the plugin',
               requested === '/dsh-tts-api/voice-tags' && VOICE_TAG_GROUPS.flatMap(group => group.tags).every(({ tag, zh }) => allText(expanded).includes(tag) && allText(expanded).includes(zh)));
             const edgeExpanded = renderTagPanel(undefined, edgeReference.props);
             check('tag reference remains expanded in Edge with the plain-text usage explanation',

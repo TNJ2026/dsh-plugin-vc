@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { registerVoiceChatAsr } from '../lib/voice-chat-asr.mjs';
-import { VOICE_TAG_GROUPS } from '../lib/voice-tags.mjs';
+import { LIVE_VOICE_TAG_GROUPS, VOICE_TAG_GROUPS } from '../lib/voice-tags.mjs';
 
 const home = mkdtempSync(path.join(tmpdir(), 'dsh-elevenlabs-test-'));
 process.env.DSH_TTS_HOME = home;
@@ -91,26 +91,30 @@ try {
   assert.deepEqual(VOICE_TAG_GROUPS.map(group => group.tags.length), [24, 25, 6, 11, 7]);
   assert.equal(new Set(tags.map(({ tag }) => tag)).size, 73);
   assert.ok(tags.every(({ zh, en }) => zh && en));
-  assert.match(tagContext, /当前会话已启用语气标签[\s\S]*内置的 Fish Audio 方括号标签/);
+  assert.match(tagContext, /当前会话已启用语气标签[\s\S]*内置的常用 Fish Audio 方括号标签/);
   assert.match(tagContext, /用户要求不用语音控制标签时，使用普通文字回复/);
   assert.match(tagContext, /优先保证语气自然、合理/);
-  assert.match(tagContext, /默认给首个可朗读的句子加标签，只有一句时也要使用/);
-  assert.match(tagContext, /至少一半的可朗读句子使用标签/);
-  assert.match(tagContext, /每句最多使用两个标签/);
-  for (const [amount, limit, coverage] of [
-    ['low', '一', '最能体现语气的一句'],
-    ['high', '三', '每个可朗读的句子都应带有标签'],
-    ['medium', '两', '至少一半的可朗读句子'],
+  assert.match(tagContext, /大约每两个可朗读的句子使用一个标签（含开场短句）/);
+  assert.match(tagContext, /回复以一个带语气标签的短句开头（约 10 字以内），直接回应用户的内容或情绪/);
+  assert.match(tagContext, /不要每次使用相同的开场句，避免“好的”“明白了”这类空泛的应答/);
+  assert.match(tagContext, /用户只要求代码或命令，或回复以代码块开头时，可以不加开场短句/);
+  assert.match(tagContext, /一句话只用一个标签；同一句中语气明显转折时，可在句尾再加一个，每句最多两个标签/);
+  assert.doesNotMatch(tagContext, /只有一句时也要使用|至少一半|优先让更多句子|每句最多使用三个/);
+  for (const [amount, coverage] of [
+    ['low', '每次回复使用一到两个标签（含开场短句），其余只标注语气最明显的句子'],
+    ['high', '每个可朗读的句子都使用一个标签'],
+    ['medium', '大约每两个可朗读的句子使用一个标签'],
   ]) {
     assert.equal((await setMode('refresh', oldModeId, '1', amount)).code, 200);
-    assert.ok(voiceContext.text({ session }).includes(coverage));
-    assert.ok(voiceContext.text({ session }).includes('每句最多使用' + limit + '个标签'));
+    const context = voiceContext.text({ session });
+    assert.ok(context.includes(coverage));
+    assert.ok(context.includes('每句最多两个标签'));
   }
   assert.equal((await setMode('refresh', oldModeId, '1', 'invalid')).code, 400);
   assert.equal(voiceContext.text({ session }), tagContext);
-  assert.match(tagContext, /从下方完整的五类候选中选择最贴切的标签/);
+  assert.match(tagContext, /从下方常用候选中选择最贴切的标签。用户明确要求下方未列出的效果时，可以使用其他 Fish Audio 方括号标签/);
   assert.match(tagContext, /语气一致时可以重复使用同一标签/);
-  assert.match(tagContext, /不要为了凑数量而虚构情绪或添加多余的句子/);
+  assert.match(tagContext, /不要为了凑数量而虚构情绪；除开场短句外，不要添加多余的句子/);
   assert.doesNotMatch(tagContext, /每五句|通常每句|绝大多数/);
   assert.match(tagContext, /语音控制标签必须放在句首、句尾（句末标点之前），或独立作为一个句子（标签后使用句末标点，无需另起一行）/);
   assert.match(tagContext, /禁止将语音控制标签插入句子中间/);
@@ -120,11 +124,16 @@ try {
   assert.match(tagContext, /文字内容或语法示例，不属于语音控制指令，不受语音控制标签的位置和数量限制/);
   assert.match(tagContext, /代码块、命令、链接和引用保持原样/);
   assert.doesNotMatch(tagContext, /Soul|Agent Plus/i);
-  assert.deepEqual(tagContext.match(/\[[a-z -]+\]/g), tags.map(({ tag }) => tag));
-  assert.ok(tags.every(({ tag, zh }) => tagContext.includes(`${tag} ${zh}`)));
+  const liveTags = tags.filter(({ live }) => live);
+  assert.equal(liveTags.length, 30);
+  assert.deepEqual(tagContext.match(/\[[a-z -]+\]/g), liveTags.map(({ tag }) => tag));
+  assert.ok(liveTags.every(({ tag, zh }) => tagContext.includes(`${tag} ${zh}`)));
+  for (const tag of ['[delighted]', '[unhappy]', '[anxious]', '[sympathetic]', '[optimistic]', '[long pause]', '[crowd laughing]'])
+    assert.ok(!tagContext.includes(tag), tag + ' stays out of live replies');
   const reference = await request('/dsh-tts-api/voice-tags');
   assert.equal(reference.code, 200);
-  assert.deepEqual(data(reference), { groups: VOICE_TAG_GROUPS });
+  assert.deepEqual(data(reference), { groups: LIVE_VOICE_TAG_GROUPS });
+  assert.equal(LIVE_VOICE_TAG_GROUPS.flatMap(group => group.tags).length, 30);
   assert.equal((await request('/dsh-tts-api/voice-tags', { method: 'POST' })).code, 405);
   assert.match(voiceContext.text({ session: { id: 'different-session' } }), /关闭/);
   assert.equal((await setMode('start', newModeId, '0')).code, 200);

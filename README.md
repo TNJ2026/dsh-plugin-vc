@@ -63,13 +63,15 @@ Use the cancel control to stop listening. Switching chats or moving the page to 
 
 ### Live conversation tags
 
-Under **Tone and emotion tags**, browse the tag list or turn off **Include tags in live replies**. Tags are enabled by default for all providers except Edge TTS, which keeps them off. Changes to **Tag usage** apply to the current conversation.
+Under **Tone and emotion tags**, browse the tag list or turn off **Include tags in live replies**. Tags are enabled by default for all providers except Edge TTS, which keeps them off. Changes to **Tag usage** apply to the current conversation. Live replies and the tag list use 30 common tags without near-synonyms.
 
-| Level | Guidance sent to the model | Limit per sentence |
-|---|---|---|
-| Few | Focus on the most expressive sentence | 1 |
-| Medium (default) | Tag the first spoken sentence and at least half of all spoken sentences | 2 |
-| More | Tag every spoken sentence | 3 |
+| Level | Guidance sent to the model |
+|---|---|
+| Few | 1–2 tags per reply, including the opener, only on the most expressive sentences |
+| Medium (default) | About 1 tag every two spoken sentences, including the opener |
+| More | 1 tag on every spoken sentence |
+
+Replies open with a short tagged sentence of about 10 characters that responds directly to the user, such as `[satisfied] Found the cause.` The model avoids repeating the same opener or using filler like "OK". Replies that only contain code or commands, or that start with a code block, may skip the opener. At every level a sentence gets one tag. A second tag at the end of the sentence is allowed only when the tone clearly shifts.
 
 Actual tag frequency depends on the chat model. How the tags sound depends on the speech service and voice.
 
